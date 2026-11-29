@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-start-hyprland-wallpaper.py — Runs Ozmos-343 Infinity Glitch Engine as a native
+start-hyprland-wallpaper.py — Runs 343·Eternity Engine (343·E²) as a native
 Wayland layer-shell background in Hyprland using WebKit2GTK and gtk-layer-shell.
 """
 import os

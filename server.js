@@ -174,6 +174,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Ozmos-343 Infinity Engine running at http://localhost:${PORT}`);
+  console.log(`343·Eternity Engine (343·E²) running at http://localhost:${PORT}`);
   console.log(`Drop images into ${IMAGES_DIR} or drag-and-drop onto the browser window.`);
 });

@@ -1,11 +1,11 @@
-# Ozmos-343 // Infinity Datamosh Studio & Living Wallpaper
+# 343·Eternity Engine (343·E²)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)]()
 [![WebGL](https://img.shields.io/badge/Render-WebGL%201.0%20%2F%20GLSL-red.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Browser-purple.svg)]()
 
-> A pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops.
+> The **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops.
 
 ![Preview](preview.jpg)
 

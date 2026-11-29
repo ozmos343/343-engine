@@ -1,4 +1,4 @@
-// engine.js - Ozmos-343 Infinity Studio, Sequencer, DSL Parser & Live Recorder
+// engine.js - 343·Eternity Engine (343·E²) Studio, Sequencer, DSL Parser & Live Recorder
 // Pure Modern JavaScript (ES6+ & WebGL)
 
 (function () {
@@ -1503,7 +1503,7 @@ mosh_smear 0.40
       return this.images[Math.floor(Math.random() * this.images.length)];
     }
 
-    createProceduralFallback(label = 'OZMOS-343 // GLITCH ENGINE') {
+    createProceduralFallback(label = '343·ETERNITY ENGINE // 343·E²') {
       const c = document.createElement('canvas');
       c.width = 1280;
       c.height = 720;

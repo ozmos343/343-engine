@@ -1,4 +1,4 @@
-# desktop-wallpaper-injector.ps1
+﻿# desktop-wallpaper-injector.ps1
 # Native Windows Desktop Wallpaper Injector (WorkerW / Progman Pinning)
 # Pins Ozmos-343 WebGL Datamosh Engine directly behind your Windows desktop icons.
 
@@ -83,7 +83,7 @@ public class DesktopInjector {
 Add-Type -TypeDefinition $csharpSource -ErrorAction SilentlyContinue
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  OZMOS-343 // NATIVE WINDOWS DESKTOP WALLPAPER INJECTOR" -ForegroundColor Cyan
+Write-Host "  343·ETERNITY ENGINE (343·E²) // DESKTOP WALLPAPER INJECTOR" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host ""
 
