@@ -1,6 +1,6 @@
 # 343·Eternity Engine (343·E²)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: WTFPL](https://img.shields.io/badge/License-WTFPL-brightgreen.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)]()
 [![WebGL](https://img.shields.io/badge/Render-WebGL%201.0%20%2F%20GLSL-red.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Browser-purple.svg)]()
@@ -161,4 +161,5 @@ The true power of this engine comes from your own image library. You can feed it
 
 ## License
 
-MIT License. Designed and authored by Oz & the Antigravity Team.
+This project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) - see the [LICENSE](LICENSE) file for details.
+
