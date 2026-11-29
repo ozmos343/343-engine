@@ -5,9 +5,21 @@
 [![WebGL](https://img.shields.io/badge/Render-WebGL%201.0%20%2F%20GLSL-red.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Browser-purple.svg)]()
 
-> A pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio powered by an archive of 271 original glitch-art works.
+> A pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops.
 
 ![Preview](preview.jpg)
+
+> [!IMPORTANT]
+> ### 🚨 STEP ZERO: FEED THE ENGINE YOUR OWN IMAGES!
+> The engine **requires source images to datamosh**. This repository deliberately ships with zero personal images so your clone is clean, lightweight, and completely yours.
+> 
+> If you start it without images, you'll see the procedural fallback pattern reminding you to feed it!
+> 
+> **How to load images:**
+> - **In-Browser Drag & Drop:** Just drag 1 to 100+ `.jpg`, `.jpeg`, `.png`, or `.webp` files directly onto the browser window at any time. It loads them into the decks immediately and saves them.
+> - **Folder Drop:** Toss your image collection into the `images/` directory. `server.js` auto-indexes them on the fly.
+> 
+> *The higher the contrast, color variety, and resolution of your source images, the more spectacular the codec tears, pixel-sort waterfalls, and ASCII glyph overlays will look!*
 
 ---
 
@@ -104,13 +116,13 @@ bash share-public-url.sh
 
 ```
 infinity-datamosh/
-├── images/                         # 271 high-resolution glitch-art archive works
+├── images/                         # Drop your images here (.jpg, .png, .webp) - auto-indexed!
 ├── index.html                      # Studio HUD, deck controls, and canvas layout
 ├── engine.js                       # WebGL 1.0 engine, GLSL shaders, audio & VJ sequencer
 ├── style.css                       # Retro cyberpunk studio styling & responsive panels
-├── server.js                       # Zero-dependency local Node.js HTTP server
-├── manifest.json                   # Auto-generated catalog of images and aspect ratios
-├── generate-manifest.js            # Node script to re-index the images/ directory
+├── server.js                       # Zero-dependency Node.js server with auto-indexer & upload API
+├── manifest.json                   # Auto-generated image catalog (auto-created on boot)
+├── generate-manifest.js            # Standalone CLI image indexer
 ├── desktop-wallpaper-injector.ps1  # Win32 WorkerW desktop icon injector
 ├── start-desktop-background.bat    # Windows background launcher
 ├── stop-desktop-background.bat     # Windows background cleanup
@@ -122,14 +134,28 @@ infinity-datamosh/
 
 ---
 
-## Adding Your Own Artwork
+## Feeding the Beast: Loading Your Images
 
-1. Drop any `.jpg`, `.jpeg`, or `.png` images into the `images/` directory.
-2. Rebuild the manifest:
+The true power of this engine comes from your own image library. You can feed it photos, 3D renders, vintage scans, album covers, sketches, or previous glitch-art.
+
+### Method A: Zero-Effort In-Browser Drag & Drop
+1. Open `http://localhost:3000` in your browser.
+2. Select any bunch of `.jpg`, `.jpeg`, `.png`, or `.webp` files on your computer.
+3. Drag and drop them directly onto the canvas window!
+4. They immediately load into the live stem deck and filmstrip, and are saved into `images/`.
+
+### Method B: Directory Drop
+1. Drop any image files into `images/`.
+2. `server.js` auto-indexes them on startup and on reload.
+3. If running a custom server or offline static viewer, you can also run:
    ```bash
    node generate-manifest.js
    ```
-3. Refresh `http://localhost:3000`. The engine will automatically catalog their orientations (portrait, landscape, square) and incorporate them into the stem deck and filmstrip.
+
+### 💡 Pro-Tips for Maximum Visual Carnage
+- **Mix Orientations:** The engine has 3 dedicated multi-track stem decks: Stem 1 (prefers Landscape), Stem 2 (prefers Square), and Stem 3 (prefers Portrait). Feeding it a mix of all three produces the richest composite transitions.
+- **High Contrast & Texture:** High-contrast images, street photography, geometric patterns, and bold typography make the datamosh motion vectors and ASCII tone focus explode with depth.
+- **Any Resolution:** The WebGL pipeline automatically handles scaling and aspect-ratio preservation across your display.
 
 ---
 
