@@ -1,0 +1,33 @@
+# Operating System Files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# User artwork images (place your own images into images/)
+images/*
+!images/.gitkeep
+!images/samples/
+manifest.json
+
+# Node & Package Managers
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Browser Runtime Profiles & Logs
+*EdgeProfile/
+*ChromeProfile/
+*.log
+
+# Python Bytecode
+__pycache__/
+*.pyc
+*.pyo
+
+# Archives
+*.zip
+*.tar.gz

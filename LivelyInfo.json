@@ -1,0 +1,14 @@
+{
+  "AppVersion": "1.0.0.0",
+  "Title": "Ozmos-343 Infinity Glitch Engine",
+  "Thumbnail": "thumbnail.jpg",
+  "Preview": "preview.jpg",
+  "Desc": "Multi-track living wallpaper datamosh engine with 271 glitch art specimens, audio reactivity, 10-FX synthesizer, and DSL sequencer.",
+  "Author": "Ozmos-343 & Antigravity",
+  "License": "MIT",
+  "Contact": "",
+  "Type": 1,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

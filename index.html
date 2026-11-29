@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ozmos-343 // Infinity Datamosh Studio & Sequencer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Fullscreen WebGL Living Canvas -->
+  <div id="viewport">
+    <canvas id="glcanvas"></canvas>
+  </div>
+
+  <!-- Persistent HUD Toggle (Always accessible even in wallpaper mode) -->
+  <button id="btn-hud-toggle" class="btn btn-xs hud-floating-toggle" title="Toggle Studio Controls (or Double Click Wallpaper)">⚙ CONTROLS</button>
+
+  <!-- Studio Chrome & Dock Panels -->
+  <div id="studio-shell">
+    
+    <!-- Top Minimal Status Bar -->
+    <header id="top-bar">
+      <div class="top-left">
+        <span class="status-dot"></span>
+        <span class="app-title">OZMOS-343 // INFINITY STUDIO</span>
+        
+        <!-- Quick Mouse Mode Selector in Header -->
+        <div class="top-mouse-box" title="Select Mouse Interaction or Glitch Paint Brush">
+          <label class="top-mouse-lbl" for="top-select-mouse-mode">🖱️ MOUSE FX:</label>
+          <select id="top-select-mouse-mode" class="top-mouse-select">
+            <option value="smear" selected>Fluid Datamosh Smear</option>
+            <option value="xray">X-Ray Stem Reveal</option>
+            <option value="ripple">Shockwave Ripple</option>
+            <optgroup label="── GLITCH BRUSHES ──">
+              <option value="brush-ascii">Paint: ASCII Ghost</option>
+              <option value="brush-chroma">Paint: RGB Split</option>
+              <option value="brush-scanlines">Paint: Scanline Tear</option>
+              <option value="brush-jpeg">Paint: JPEG Corrupt</option>
+              <option value="brush-dither">Paint: Bayer Dither</option>
+              <option value="brush-pixelsort">Paint: Pixel Sort</option>
+              <option value="brush-vhs">Paint: VHS Tracking</option>
+              <option value="brush-crt">Paint: CRT Warp</option>
+              <option value="brush-bitcrush">Paint: Bitcrush</option>
+              <option value="brush-slitscan">Paint: Slit-Scan</option>
+            </optgroup>
+            <option value="off">Off (Passive)</option>
+          </select>
+          <span class="divider-v" style="height:12px;margin:0 2px;"></span>
+          <label class="top-mouse-lbl" title="Brush Strength">PWR:</label>
+          <input type="range" id="top-param-mouse-strength" min="0.2" max="2.0" step="0.1" value="1.0" class="top-mini-slider" title="Brush Strength (20% - 200%)" />
+          <span class="divider-v" style="height:12px;margin:0 2px;"></span>
+          <button id="top-btn-mouse-mirror" class="btn btn-xs" title="Toggle Mouse Mirror Symmetry (Off / Vertical / Horizontal / Quad)">🪞 MIRROR: OFF</button>
+        </div>
+
+        <span class="badge" id="audio-status-badge">AUDIO: OFF</span>
+        <span class="badge" id="mouse-status-badge" title="Click to cycle mouse mode" style="cursor:pointer">MOUSE: FLUID SMEAR</span>
+        <span class="badge badge-seq" id="seq-status-badge">DSL: IDLE</span>
+        <span class="badge badge-vj" id="vj-status-badge">VJ: STANDBY</span>
+        <span class="badge" id="desktop-clock" style="font-family:var(--font-mono);font-weight:bold;color:#00ffcc;letter-spacing:1px;">00:00:00</span>
+      </div>
+      <div class="top-right">
+        <!-- Automation / Sequencer Controls in Header -->
+        <button id="btn-toggle-autovj" class="btn btn-sm" title="Toggle Auto-Pilot VJ / Wallpaper Playlist (V)">🎲 Auto-VJ</button>
+        <button id="btn-seq-record" class="btn btn-sm btn-rec" title="Record Live Performance into DSL Script">⏺ REC</button>
+        <button id="btn-seq-play" class="btn btn-sm" title="Play Current Scene Script (Space / P)">▶ PLAY</button>
+        <button id="btn-toggle-script" class="btn btn-sm btn-accent" title="Toggle DSL Script Editor / Orchestrator (O)">📜 Orchestrator</button>
+        
+        <span class="divider-v"></span>
+        <button id="btn-audio-mic" class="btn btn-sm" title="Toggle Mic Reactive Audio">🎤 Mic</button>
+        <input type="range" id="top-param-audio-gain" min="0.05" max="2.5" step="0.05" value="0.6" class="top-mini-slider" style="width:48px;height:12px;margin:0 2px 0 4px;vertical-align:middle;" title="Mic / Audio Sensitivity Gain (0.05x - 2.5x)" />
+        <span id="top-audio-gain-val" style="font-family:var(--font-mono);font-size:9px;color:var(--accent-cyan);margin-right:6px;" title="Current Audio Gain">0.6x</span>
+        <button id="btn-audio-system" class="btn btn-sm" title="Capture Desktop/System Audio">🔊 System</button>
+        <button id="btn-toggle-left" class="btn btn-sm" title="Toggle Left Panel ([)">[ Stems</button>
+        <button id="btn-toggle-bottom" class="btn btn-sm" title="Toggle Bottom Panel (\)">\ Filmstrip</button>
+        <button id="btn-toggle-right" class="btn btn-sm" title="Toggle Right Panel (])">] Glitch FX</button>
+        <button id="btn-fullscreen" class="btn btn-sm" title="Fullscreen (F)">[ F ] Fullscreen</button>
+        <button id="btn-wallpaper-mode" class="btn btn-sm btn-accent" title="Wallpaper Mode (H)">[ H ] Wallpaper Mode</button>
+      </div>
+    </header>
+
+    <!-- LEFT PANEL: Multi-Track Stems Bus -->
+    <aside id="panel-left" class="dock-panel">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <span class="panel-icon">🎚</span>
+          <h2>MULTI-TRACK STEMS</h2>
+        </div>
+        <button class="btn-collapse" id="btn-collapse-left" title="Collapse Stems Panel">◀</button>
+      </div>
+      
+      <div class="panel-content scrollable">
+        <!-- Stem 1: Bed -->
+        <div class="channel-card" id="stem-card-1">
+          <div class="card-header">
+            <span class="stem-badge">STEM 1</span>
+            <span class="stem-role">BED / FOUNDATION</span>
+          </div>
+          <div class="card-thumb-wrap">
+            <img id="stem-1-thumb" src="" alt="Stem 1" />
+            <div class="card-info" id="stem-1-info">Loading...</div>
+          </div>
+          <div class="card-fader">
+            <label>LEVEL</label>
+            <input type="range" id="stem-1-vol" min="0" max="1" step="0.01" value="1.0" />
+            <span class="val-display" id="stem-1-vol-val">100%</span>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-xs btn-solo" data-stem="1">SOLO</button>
+            <button class="btn btn-xs btn-mute" data-stem="1">MUTE</button>
+            <button class="btn btn-xs btn-swap" data-stem="1">NEXT</button>
+          </div>
+        </div>
+
+        <!-- Stem 2: Texture -->
+        <div class="channel-card" id="stem-card-2">
+          <div class="card-header">
+            <span class="stem-badge">STEM 2</span>
+            <span class="stem-role">TEXTURE / HARMONY</span>
+          </div>
+          <div class="card-thumb-wrap">
+            <img id="stem-2-thumb" src="" alt="Stem 2" />
+            <div class="card-info" id="stem-2-info">Loading...</div>
+          </div>
+          <div class="card-fader">
+            <label>LEVEL</label>
+            <input type="range" id="stem-2-vol" min="0" max="1" step="0.01" value="0.75" />
+            <span class="val-display" id="stem-2-vol-val">75%</span>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-xs btn-solo" data-stem="2">SOLO</button>
+            <button class="btn btn-xs btn-mute" data-stem="2">MUTE</button>
+            <button class="btn btn-xs btn-swap" data-stem="2">NEXT</button>
+          </div>
+        </div>
+
+        <!-- Stem 3: Glitch Lead -->
+        <div class="channel-card" id="stem-card-3">
+          <div class="card-header">
+            <span class="stem-badge">STEM 3</span>
+            <span class="stem-role">GLITCH / LEAD</span>
+          </div>
+          <div class="card-thumb-wrap">
+            <img id="stem-3-thumb" src="" alt="Stem 3" />
+            <div class="card-info" id="stem-3-info">Loading...</div>
+          </div>
+          <div class="card-fader">
+            <label>LEVEL</label>
+            <input type="range" id="stem-3-vol" min="0" max="1" step="0.01" value="0.5" />
+            <span class="val-display" id="stem-3-vol-val">50%</span>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-xs btn-solo" data-stem="3">SOLO</button>
+            <button class="btn btn-xs btn-mute" data-stem="3">MUTE</button>
+            <button class="btn btn-xs btn-swap" data-stem="3">NEXT</button>
+          </div>
+        </div>
+
+        <!-- Master Conductor Card -->
+        <div class="channel-card master-card">
+          <div class="card-header">
+            <span class="stem-badge master-badge">MASTER</span>
+            <span class="stem-role">DIRECTOR BUS</span>
+          </div>
+          <div class="card-row">
+            <label>FADE STYLE</label>
+            <select id="select-fade-style">
+              <option value="0">Perlin Organic Dissolve</option>
+              <option value="1">Macroblock Matrix (32px)</option>
+              <option value="2">Blend-If Luminance Band</option>
+              <option value="3">Slit-Scan Glitch Sweep</option>
+              <option value="4" selected>Random Cycle (Infinity)</option>
+            </select>
+          </div>
+          <div class="card-fader">
+            <label>MOSH SMEAR</label>
+            <input type="range" id="param-mosh" min="0" max="1" step="0.01" value="0.20" />
+            <span class="val-display" id="param-mosh-val">20%</span>
+          </div>
+          <div class="card-row flex-between">
+            <label>AUTO ROTATION</label>
+            <input type="checkbox" id="check-director" checked />
+          </div>
+          <div class="card-row flex-between">
+            <label>LFO BREATHING</label>
+            <input type="checkbox" id="check-lfo" checked />
+          </div>
+          <div class="card-fader">
+            <label>LFO DEPTH</label>
+            <input type="range" id="param-lfo-depth" min="0" max="1" step="0.05" value="0.45" />
+            <span class="val-display" id="param-lfo-depth-val">45%</span>
+          </div>
+          <div class="card-row">
+            <label>LFO TARGET</label>
+            <select id="select-lfo-dest">
+              <option value="all" selected>All (Smear + Fades + FX)</option>
+              <option value="mosh">Datamosh Smear Flow</option>
+              <option value="stems">Stem Crossfade Waves</option>
+              <option value="glitch">Glitch Swells (ASCII/Chroma)</option>
+            </select>
+          </div>
+          <div class="btn-stack">
+            <button id="btn-burst-mosh" class="btn btn-xs btn-burst">MOSH BURST [SPACE]</button>
+            <button id="btn-shuffle-all" class="btn btn-xs">SHUFFLE ALL STEMS</button>
+          </div>
+        </div>
+      </div>
+      <div class="resizer resizer-right" id="resizer-left"></div>
+    </aside>
+
+    <!-- RIGHT PANEL: Glitch FX Synthesizer Suite -->
+    <aside id="panel-right" class="dock-panel">
+      <div class="resizer resizer-left" id="resizer-right"></div>
+
+      <div class="panel-header">
+        <button class="btn-collapse" id="btn-collapse-right" title="Collapse Glitch FX Panel">▶</button>
+        <div class="panel-title-group">
+          <span class="panel-icon">⚡</span>
+          <h2>GLITCH FX SYNTH</h2>
+        </div>
+      </div>
+
+      <div class="panel-content scrollable">
+        <!-- Quick Trigger Grid (10 FX) -->
+        <div class="fx-grid">
+          <button class="btn-fx-tile" data-fx="chroma"><span class="key-hint">1</span> RGB SPLIT</button>
+          <button class="btn-fx-tile" data-fx="scanlines"><span class="key-hint">2</span> SCANLINE</button>
+          <button class="btn-fx-tile" data-fx="jpeg"><span class="key-hint">3</span> JPEG CORRUPT</button>
+          <button class="btn-fx-tile" data-fx="dither"><span class="key-hint">4</span> DITHER</button>
+          <button class="btn-fx-tile" data-fx="pixelsort"><span class="key-hint">5</span> PIXEL SORT</button>
+          <button class="btn-fx-tile" data-fx="ascii"><span class="key-hint">6</span> ASCII GHOST</button>
+          <button class="btn-fx-tile" data-fx="vhs"><span class="key-hint">7</span> VHS TAPE</button>
+          <button class="btn-fx-tile" data-fx="crt"><span class="key-hint">8</span> CRT WARP</button>
+          <button class="btn-fx-tile" data-fx="bitcrush"><span class="key-hint">9</span> BITCRUSH</button>
+          <button class="btn-fx-tile" data-fx="slitscan"><span class="key-hint">0</span> SLIT-SCAN</button>
+        </div>
+
+        <!-- Mouse Interaction & Brush Selector in FX Synth Panel -->
+        <div class="channel-card mouse-rack-card">
+          <div class="card-header">
+            <span class="stem-badge">INTERACT</span>
+            <span class="stem-role">MOUSE REACTIVITY & BRUSH</span>
+          </div>
+          <div class="card-row">
+            <label>MOUSE FX</label>
+            <select id="side-select-mouse-mode">
+              <option value="smear" selected>Fluid Datamosh Smear</option>
+              <option value="xray">X-Ray Stem Reveal</option>
+              <option value="ripple">Shockwave Ripple</option>
+              <optgroup label="── GLITCH BRUSHES ──">
+                <option value="brush-ascii">Paint: ASCII Ghost</option>
+                <option value="brush-chroma">Paint: RGB Split</option>
+                <option value="brush-scanlines">Paint: Scanline Tear</option>
+                <option value="brush-jpeg">Paint: JPEG Corrupt</option>
+                <option value="brush-dither">Paint: Bayer Dither</option>
+                <option value="brush-pixelsort">Paint: Pixel Sort</option>
+                <option value="brush-vhs">Paint: VHS Tracking</option>
+                <option value="brush-crt">Paint: CRT Warp</option>
+                <option value="brush-bitcrush">Paint: Bitcrush</option>
+                <option value="brush-slitscan">Paint: Slit-Scan</option>
+              </optgroup>
+              <option value="off">Off (Passive)</option>
+            </select>
+          </div>
+          <div class="card-fader">
+            <label>STRENGTH</label>
+            <input type="range" id="param-mouse-strength" min="0.1" max="2.0" step="0.05" value="1.0" />
+            <span class="val-display" id="param-mouse-strength-val">100%</span>
+          </div>
+          <div class="card-fader">
+            <label>RADIUS</label>
+            <input type="range" id="param-mouse-radius" min="0.06" max="0.50" step="0.02" value="0.24" />
+            <span class="val-display" id="param-mouse-radius-val">24%</span>
+          </div>
+          <div class="card-row" style="margin-top:4px;">
+            <label>MIRROR</label>
+            <select id="side-select-mouse-mirror">
+              <option value="0" selected>Off (Strict Cursor)</option>
+              <option value="1">Vertical (Top/Bottom)</option>
+              <option value="2">Horizontal (Left/Right)</option>
+              <option value="3">Quad (4-Way Mirror)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Selected Module Inspector -->
+        <div class="synth-inspector">
+          <div class="inspector-header">
+            <span class="sub-heading">MODULE PARAMETERS</span>
+            <div class="inspector-actions">
+              <button id="btn-fx-trigger-now" class="btn btn-xs btn-accent">FIRE</button>
+              <button id="btn-fx-latch" class="btn btn-xs">LATCH: OFF</button>
+            </div>
+          </div>
+
+          <div class="card-row">
+            <label>MODULE</label>
+            <select id="select-active-fx">
+              <option value="ascii" selected>6: ASCII Ghost (Glitche Typo)</option>
+              <option value="chroma">1: RGB Split</option>
+              <option value="scanlines">2: Scanline Tear</option>
+              <option value="jpeg">3: JPEG Corrupt</option>
+              <option value="dither">4: Bayer Dither</option>
+              <option value="pixelsort">5: Pixel Sort</option>
+              <option value="vhs">7: VHS Tracking</option>
+              <option value="crt">8: CRT Warp</option>
+              <option value="bitcrush">9: Bitcrush</option>
+              <option value="slitscan">0: Slit-Scan</option>
+            </select>
+          </div>
+
+          <!-- Envelope Controls -->
+          <div class="card-fader">
+            <label>INTENSITY</label>
+            <input type="range" id="fx-param-intensity" min="0.1" max="1.0" step="0.05" value="0.85" />
+            <span class="val-display" id="fx-param-intensity-val">85%</span>
+          </div>
+
+          <div class="card-fader">
+            <label>DECAY TIME</label>
+            <input type="range" id="fx-param-decay" min="0.5" max="15.0" step="0.5" value="4.0" />
+            <span class="val-display" id="fx-param-decay-val">4.0s</span>
+          </div>
+
+          <!-- Dynamic Context-Specific FX Customizer -->
+          <div id="fx-custom-options" class="custom-fx-box">
+            <!-- Injected dynamically by JS -->
+          </div>
+
+          <div class="fx-global-actions">
+            <button id="btn-auto-fx" class="btn btn-xs btn-auto active">⚡ AUTO FX ON BEAT</button>
+            <button id="btn-fx-clear-all" class="btn btn-xs btn-danger">RESET ALL FX</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- BOTTOM PANEL: Specimen Filmstrip & Audio Transport -->
+    <footer id="panel-bottom" class="dock-panel">
+      <div class="resizer resizer-top" id="resizer-bottom"></div>
+
+      <div class="panel-header bottom-header">
+        <div class="panel-title-group">
+          <span class="panel-icon">🎞</span>
+          <h2>SPECIMEN FILMSTRIP (271 PIECES) & AUDIO TRANSPORT</h2>
+        </div>
+
+        <div class="bottom-tools">
+          <div class="filter-group">
+            <span class="filter-label">FILTER:</span>
+            <button class="btn btn-xs btn-filter active" data-filter="all">ALL (271)</button>
+            <button class="btn btn-xs btn-filter" data-filter="landscape">WIDE (28)</button>
+            <button class="btn btn-xs btn-filter" data-filter="square">SQUARE (74)</button>
+            <button class="btn btn-xs btn-filter" data-filter="portrait">PORTRAIT (169)</button>
+          </div>
+          <button class="btn-collapse" id="btn-collapse-bottom" title="Collapse Bottom Panel">▼</button>
+        </div>
+      </div>
+
+      <div class="bottom-body">
+        <!-- Live Audio Spectrum & Mouse Deck -->
+        <div class="audio-transport-deck">
+          <div class="audio-bars-vertical">
+            <div class="vu-channel">
+              <div class="vu-bar bar-bass" id="meter-bass"></div>
+              <span>BASS</span>
+            </div>
+            <div class="vu-channel">
+              <div class="vu-bar bar-mid" id="meter-mid"></div>
+              <span>MID</span>
+            </div>
+            <div class="vu-channel">
+              <div class="vu-bar bar-treble" id="meter-treble"></div>
+              <span>TREBLE</span>
+            </div>
+          </div>
+          
+          <div class="audio-deck-controls">
+            <div class="card-row">
+              <label>AUDIO GAIN</label>
+              <input type="range" id="param-audio-gain" min="0.05" max="2.5" step="0.05" value="0.6" />
+              <span class="val-display" id="param-audio-gain-val">0.6x</span>
+            </div>
+            <div class="card-row">
+              <label>MOUSE BRUSH</label>
+              <select id="select-mouse-mode">
+                <option value="smear" selected>Fluid Datamosh Smear</option>
+                <option value="xray">X-Ray Stem Reveal</option>
+                <option value="ripple">Shockwave Ripple</option>
+                <optgroup label="── GLITCH BRUSHES ──">
+                  <option value="brush-ascii">Paint: ASCII Ghost</option>
+                  <option value="brush-chroma">Paint: RGB Split</option>
+                  <option value="brush-scanlines">Paint: Scanline Tear</option>
+                  <option value="brush-jpeg">Paint: JPEG Corrupt</option>
+                  <option value="brush-dither">Paint: Bayer Dither</option>
+                  <option value="brush-pixelsort">Paint: Pixel Sort</option>
+                  <option value="brush-vhs">Paint: VHS Tracking</option>
+                  <option value="brush-crt">Paint: CRT Warp</option>
+                  <option value="brush-bitcrush">Paint: Bitcrush</option>
+                  <option value="brush-slitscan">Paint: Slit-Scan</option>
+                </optgroup>
+                <option value="off">Off (Passive)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 271-Image Horizontal Filmstrip Carousel -->
+        <div class="filmstrip-scroll" id="filmstrip-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </footer>
+
+    <!-- ORCHESTRATION & SCRIPT EDITOR MODAL DRAWER -->
+    <div id="orchestrator-drawer" class="orchestrator-drawer collapsed">
+      <div class="orch-header">
+        <div class="orch-title-group">
+          <span class="panel-icon">📜</span>
+          <h3>GLITCH ORCHESTRATOR & DSL SEQUENCER</h3>
+          <span class="playhead-counter" id="seq-playhead-time">00:00.0 / 00:00.0</span>
+        </div>
+        <div class="orch-actions">
+          <label class="orch-mode-label">MODE:</label>
+          <select id="select-playback-mode" class="preset-select" title="Wallpaper Playback Mode">
+            <option value="loop" selected>🔁 Loop Current Scene</option>
+            <option value="playlist">📑 Playlist Cycle (All Scenes)</option>
+            <option value="generative">🎲 Infinite Generative VJ</option>
+          </select>
+          <button id="btn-seq-preset-load" class="btn btn-xs">LOAD PRESET</button>
+          <select id="select-seq-presets" class="preset-select">
+            <option value="cyberpunk">Preset: Cyberpunk Meltdown (24s)</option>
+            <option value="vhs_ghost">Preset: Analog Tape Ghost (20s)</option>
+            <option value="glitchstorm">Preset: Acid Glitchstorm (16s)</option>
+            <option value="canibus_flow">Preset: Poet Laureate Flow (30s)</option>
+          </select>
+          <button id="btn-seq-toggle-loop" class="btn btn-xs active">LOOP: ON</button>
+          <button id="btn-seq-export-file" class="btn btn-xs btn-accent">💾 EXPORT .GLITCH</button>
+          <button id="btn-close-orch" class="btn-collapse" title="Close Drawer">✖</button>
+        </div>
+      </div>
+
+      <!-- Timeline Progress Bar -->
+      <div class="timeline-bar-wrap">
+        <div class="timeline-bar-fill" id="timeline-progress"></div>
+      </div>
+
+      <!-- Script Editor Area -->
+      <div class="orch-body">
+        <div class="orch-code-wrap">
+          <div class="code-line-numbers" id="editor-line-numbers"></div>
+          <textarea id="dsl-script-editor" spellcheck="false" placeholder="# Write or record your glitch orchestration scene here..."></textarea>
+        </div>
+        <div class="orch-sidebar">
+          <h4>DSL QUICK REFERENCE</h4>
+          <pre class="dsl-ref">
+# Basic Structure
+duration 24s
+fade_style perlin | macroblock | blend_if | slitscan
+
+# Timeline Cues (@ MM:SS)
+@ 00:00 stem1 load="landscape:random" vol=1.0
+@ 00:04 stem2 ramp_vol=0.8 time=2s
+@ 00:06 fx.ascii trigger palette=glitche-katakana color=cyan decay=4s
+@ 00:10 mosh.burst
+@ 00:14 fx.pixelsort latch=true
+@ 00:18 fx.pixelsort latch=false
+@ 00:20 mosh.fade to=0.2 time=3s
+          </pre>
+          <div class="orch-rec-hint">
+            <strong>Pro Tip:</strong> Click <strong>⏺ REC</strong> in the top bar to record live slider and glitch actions straight into this script!
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimized Floating Dock Tabs -->
+    <div class="floating-dock-triggers">
+      <button class="dock-tab-btn" id="dock-btn-left" title="Show Stems [">◀ STEMS</button>
+      <button class="dock-tab-btn" id="dock-btn-bottom" title="Show Filmstrip \">▲ FILMSTRIP</button>
+      <button class="dock-tab-btn" id="dock-btn-right" title="Show Glitch FX ]">GLITCH FX ▶</button>
+    </div>
+
+  </div>
+
+  <script src="engine.js"></script>
+</body>
+</html>
