@@ -30,7 +30,7 @@
 - **Glitché-Inspired ASCII Typography Atlas:** Dynamic in-memory bitmap glyph atlas with multiple rendering modes:
   - *Grid vs Freeform Fluid Drift:* Characters break free from strict cell geometry and flow with visual velocity.
   - *Tone Focus Masking:* Target character generation strictly to shadow contours, specular highlights, or full dynamic range.
-  - *Glitché Color Palettes:* Native image sampling, obsidian/cyan contours, amber bloom, electric cyan, and retro monochrome.
+  - *Glitché-inspired Color Palettes:* Native image sampling, obsidian/cyan contours, amber bloom, electric cyan, and retro monochrome.
   - *Interactive Glyph Shatter:* Moving the mouse or clicking radially fragments ASCII cells off the grid with dynamic zoom.
 - **13 Glitch Effect Suites & Paint Brushes:**
   - `RGB Split / Chromatic Aberration`
