@@ -1564,10 +1564,9 @@ mosh_smear 0.40
       this.mid = 0.0;
       this.treble = 0.0;
 
-      this.prevBass = 0.0;
-      this.bassHistory = [];
       this.beatArmed = true;
-      this.beatPeak = 0;
+      this.prevBins = null;
+      this.hasPrevBins = false;
       this.midHistory = [];
       this.snareArmed = true;
       this.snarePeak = 0;
@@ -1758,47 +1757,54 @@ mosh_smear 0.40
       this.treble = Math.min(1.0, rawTreble);
 
       this.isBeat = false;
-      this.bassHistory.push(this.bass);
-      // 90 frames (~3s at 30fps), not 30: the average has to track the
-      // section level, not the last second. with a 1s window a
-      // kick-heavy section pulls the average up to the kick level, so
-      // kicks stop contrasting and never register — while a volume
-      // jump still beats the lagging average and fires. that is why
-      // oz saw pulses on volume changes and not on kicks.
-      if (this.bassHistory.length > 90) this.bassHistory.shift();
+      // transient detection for kicks, not level detection. the bass
+      // band's LEVEL cannot see a kick on top of a loud low end: the
+      // floor is already high, so the kick is a small relative rise
+      // and every ratio/rise gate rejects it — oz counted 20 kicks
+      // in a row with nothing, while snares hit fine. a kick IS a
+      // transient: the sub bins (0-3) jump in one frame and fall
+      // back. spectral flux — the per-bin positive change, summed
+      // over the sub band — fires on that jump and stays quiet while
+      // a note sustains, because a sustained note has no flux after
+      // its first frame. measured on the pipeline (player analyser
+      // smoothing + gate + gain 0.6), steady state: a kick on a loud
+      // floor reads ~0.18, a bass-note onset ~0.05, so the threshold
+      // sits at 0.10. a kick that adds only ~0.25 over a loud floor
+      // reads ~0.08 and stays below it — the honest limit of any
+      // band method; nothing here separates drums from a mix.
+      if (!this.prevBins || this.prevBins.length !== bins.length) {
+        this.prevBins = new Uint8Array(bins.length);
+        this.hasPrevBins = false;
+      }
+      let kickFlux = 0;
+      if (this.hasPrevBins) {
+        for (let i = 0; i < 4; i++) {
+          const g = applyGate(bins[i] / 255) * this.gain;
+          const pg = applyGate(this.prevBins[i] / 255) * this.gain;
+          if (g > pg) kickFlux += g - pg;
+        }
+        kickFlux /= 4;
+      }
+      this.prevBins.set(bins);
+      this.hasPrevBins = true;
       this.midHistory.push(this.mid);
+      // 90 frames (~3s at 30fps): the average has to track the
+      // section level, not the last second.
       if (this.midHistory.length > 90) this.midHistory.shift();
 
-      const avgBass = this.bassHistory.reduce((a, b) => a + b, 0) / this.bassHistory.length;
-      const prevBass = this.bassHistory.length > 1
-        ? this.bassHistory[this.bassHistory.length - 2] : 0;
       const avgMid = this.midHistory.reduce((a, b) => a + b, 0) / this.midHistory.length;
       const prevMid = this.midHistory.length > 1
         ? this.midHistory[this.midHistory.length - 2] : 0;
       // the average is only a section level once the history has
-      // warmed up (~1s). before that the first kick of a song would
+      // warmed up (~1s). before that the first hit of a song would
       // fail every ratio gate against an average made of itself.
-      const avgReady = this.bassHistory.length >= 30;
-      // a kick is a fast RISE, not just a high level: the rise clause
-      // catches onsets even when the section average is already high.
-      // the rise has to be small enough to catch a kick on a dense
-      // track, where smoothing spreads the spike over two frames (a
-      // real kick reads as ~0.11/frame, not 0.3) — 0.08 catches it
-      // while a flat section's frame-to-frame noise stays well under it.
-      // but a bare rise fires on every bass note, so once the average
-      // is warm the rise path also has to stand 1.2x above it — a kick
-      // does, a bass note in an already-loud section does not.
-      const kickRising = this.bass - prevBass > 0.08 && (!avgReady || this.bass > avgBass * 1.2);
+      const avgReady = this.midHistory.length >= 30;
       const now = performance.now();
-      // floor 0.25, not 0.45: bass is capped by the gain (0.6 default),
-      // so the old floor needed the first 8 bins at 75%+ of full scale
-      // — a normal kick never got there. 0.25 is a solid kick at
-      // default gain; the noise gate still keeps quiet passages out.
-      // a beat is an EDGE, not a level: the bass has to cross up
-      // through the trigger from below (armed), so a sustained louder
+      // a beat is an EDGE, not a level: it has to cross up through
+      // the trigger from below (armed), so a sustained louder
       // section fires once at the step and then stays quiet instead
       // of re-firing every cooldown while the long average catches up.
-      const kickAbove = (this.bass > avgBass * 1.5 || kickRising) && this.bass > 0.25;
+      const kickAbove = kickFlux > 0.10;
       // a snare is the same shape one band up: a fast rise in the mid
       // band (bins 8-47, where the crack lives), with its own armed
       // edge and peak, and the same shared cooldown, so a kick and a
@@ -1807,24 +1813,21 @@ mosh_smear 0.40
       const snareAbove = (this.mid > avgMid * 1.5 || snareRising) && this.mid > 0.2;
       const kickHit = kickAbove && this.beatArmed;
       const snareHit = snareAbove && this.snareArmed;
-      if ((kickHit || snareHit) && now - this.beatCooldown > 320) {
+      // 180ms, not 320: with flux the cooldown only has to block the
+      // (nonexistent) second frame of a transient, so 8th-note kicks
+      // at 150bpm (200ms apart) still land. a kick 100ms after a
+      // snare is the price — syncopation that tight still collides.
+      if ((kickHit || snareHit) && now - this.beatCooldown > 180) {
         this.isBeat = true;
         this.beatCooldown = now;
-        if (kickHit) { this.beatArmed = false; this.beatPeak = this.bass; }
+        if (kickHit) this.beatArmed = false;
         if (snareHit) { this.snareArmed = false; this.snarePeak = this.mid; }
       } else {
-        if (this.bass > this.beatPeak) this.beatPeak = this.bass;
-        // re-arm once the bass has fallen clearly off its post-beat
-        // peak (the gap after a kick), or near silence. a RATIO drop
-        // fails here: smoothing compresses a dense track's dynamic
-        // range (kick 0.39 vs gap 0.28), so 0.6x the peak is below
-        // the floor and it never re-arms. an absolute drop of 0.1
-        // catches the gap on any track with real kick dynamics, and
-        // a sustained step never drops at all, so it stays quiet.
-        if (!this.beatArmed && (this.bass < this.beatPeak - 0.1 || this.bass < 0.2)) {
-          this.beatArmed = true;
-          this.beatPeak = 0;
-        }
+        // flux returns to ~0 the frame after a transient, so the kick
+        // re-arms as soon as the flux is low again — no peak tracking
+        // needed. a sustained step has no flux after its first frame,
+        // so it still fires once and settles.
+        if (!this.beatArmed && kickFlux < 0.05) this.beatArmed = true;
         if (this.mid > this.snarePeak) this.snarePeak = this.mid;
         if (!this.snareArmed && (this.mid < this.snarePeak - 0.1 || this.mid < 0.2)) {
           this.snareArmed = true;
