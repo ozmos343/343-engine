@@ -889,7 +889,10 @@ mosh_smear 0.40
       asciiEnv.params.cellSize = 11.0 + Math.random() * 10.0;
       this.renderer.updateAsciiAtlas(ASCII_PALETTES[palIdx].chars);
 
-      const fxCandidates = ['chroma', 'scanlines', 'jpeg', 'dither', 'pixelsort', 'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan'];
+      // Fx pool is director.fxKeys, so the embed `fx=` option can narrow
+      // the pool (auto-fx-on-beat already picks from the same list).
+      // Unfiltered it is the same ten fx.
+      const fxCandidates = this.director.fxKeys;
       const chosenFx = fxCandidates[Math.floor(Math.random() * fxCandidates.length)];
       this.renderer.triggerFx(chosenFx);
       this.renderer.triggerGlitchBurst();
@@ -1261,6 +1264,28 @@ mosh_smear 0.40
           badge.classList.add('active');
         }
       };
+
+      // External embed feed (la.playa visualizer): the embedder posts
+      // frequency bins (128 bytes/frame, same shape as an analyser's
+      // getByteFrequencyData) and this stores the latest frame. Mode
+      // 'external' runs the SAME band math + beat detection as the mic
+      // path below, so auto-fx-on-beat behaves identically to mic mode.
+      this.externalArray = null;
+      this.externalLastFeed = 0;
+    }
+
+    feedExternal(array) {
+      if (!array || array.length < 8) return;
+      this.externalArray = array;
+      this.externalLastFeed = performance.now();
+      if (this.mode !== 'external') {
+        this.mode = 'external';
+        const badge = document.getElementById('audio-status-badge');
+        if (badge) {
+          badge.textContent = 'AUDIO: EXTERNAL';
+          badge.classList.add('active');
+        }
+      }
     }
 
     async initContext() {
@@ -1340,6 +1365,7 @@ mosh_smear 0.40
         this.source.disconnect();
         this.source = null;
       }
+      this.externalArray = null;
       this.mode = 'off';
       this.bass = 0.0;
       this.mid = 0.0;
@@ -1351,20 +1377,37 @@ mosh_smear 0.40
         return { isBeat: this.bass > 0.75, bass: this.bass, mid: this.mid, treble: this.treble };
       }
 
-      if (!this.analyser || this.mode === 'off') {
-        return { isBeat: false, bass: 0, mid: 0, treble: 0 };
+      // Pick the bin source: the embedder's posted frames ('external') or
+      // the mic/system analyser. Both are 128-byte frequency bins, so the
+      // band math + beat detection below is identical for either source.
+      let bins = null;
+      if (this.mode === 'external') {
+        // No fresh frame in 1.5s (player paused, tab hidden) → decay to
+        // silence instead of freezing on the last frame's levels.
+        if (!this.externalArray || performance.now() - this.externalLastFeed > 1500) {
+          this.bass = 0.0;
+          this.mid = 0.0;
+          this.treble = 0.0;
+          this.isBeat = false;
+          return { isBeat: false, bass: 0, mid: 0, treble: 0 };
+        }
+        bins = this.externalArray;
+      } else {
+        if (!this.analyser || this.mode === 'off') {
+          return { isBeat: false, bass: 0, mid: 0, treble: 0 };
+        }
+        this.analyser.getByteFrequencyData(this.dataArray);
+        bins = this.dataArray;
       }
 
-      this.analyser.getByteFrequencyData(this.dataArray);
-
       let bSum = 0, mSum = 0, tSum = 0;
-      const binCount = this.analyser.frequencyBinCount;
+      const binCount = bins.length;
       const bassBins = 8;
       const midBins = 40;
 
-      for (let i = 0; i < bassBins; i++) bSum += this.dataArray[i];
-      for (let i = bassBins; i < bassBins + midBins; i++) mSum += this.dataArray[i];
-      for (let i = bassBins + midBins; i < binCount; i++) tSum += this.dataArray[i];
+      for (let i = 0; i < bassBins; i++) bSum += bins[i];
+      for (let i = bassBins; i < bassBins + midBins; i++) mSum += bins[i];
+      for (let i = bassBins + midBins; i < binCount; i++) tSum += bins[i];
 
       // Noise floor gate: strip low-level room noise/fan hum before multiplying gain
       const applyGate = (val) => {
