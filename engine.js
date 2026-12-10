@@ -2230,20 +2230,25 @@ mosh_smear 0.40
       this.startTime = performance.now();
       this.glitchBurst = 0.0;
 
+      // Darkening FX (see DARKENING_FX) are capped at intensity 0.6:
+      // at full strength a single one dims the image hard (edges to
+      // ~0.2 of original, ascii to ~0.6) and the beat path fires
+      // faster than they decay. 0.6 keeps the flash visible while the
+      // image stays readable; the retire rule caps how many stack.
       this.fx = {
         chroma: new FxEnvelope('chroma', { intensity: 0.85, decayTime: 2.5 }),
         scanlines: new FxEnvelope('scanlines', { intensity: 0.9, decayTime: 3.0 }),
         jpeg: new FxEnvelope('jpeg', { intensity: 0.8, decayTime: 4.0, params: { blockSize: 24.0 } }),
-        dither: new FxEnvelope('dither', { intensity: 0.75, decayTime: 3.5, params: { levels: 4.0 } }),
+        dither: new FxEnvelope('dither', { intensity: 0.6, decayTime: 3.5, params: { levels: 4.0 } }),
         pixelsort: new FxEnvelope('pixelsort', { intensity: 0.85, decayTime: 4.5, params: { thresh: 0.55, dir: 0 } }),
         ascii: new FxEnvelope('ascii', {
-          intensity: 0.95,
+          intensity: 0.6,
           decayTime: 5.0,
           params: { cellSize: 14.0, paletteIndex: 0, colorMode: 0, layout: 1, scatter: 0.5, toneFocus: 0, mode: 0, stochastic: 0 }
         }),
         vhs: new FxEnvelope('vhs', { intensity: 0.85, decayTime: 4.0 }),
-        crt: new FxEnvelope('crt', { intensity: 0.7, decayTime: 5.0, params: { curvature: 1.0 } }),
-        bitcrush: new FxEnvelope('bitcrush', { intensity: 0.8, decayTime: 3.0 }),
+        crt: new FxEnvelope('crt', { intensity: 0.6, decayTime: 5.0, params: { curvature: 1.0 } }),
+        bitcrush: new FxEnvelope('bitcrush', { intensity: 0.6, decayTime: 3.0 }),
         slitscan: new FxEnvelope('slitscan', { intensity: 0.85, decayTime: 4.0, params: { speed: 1.2 } }),
         // gigglebitch ports (Dec 10, 2026): key names follow the
         // engine's no-underscore convention (pixelsort, scanlines).
@@ -2252,8 +2257,8 @@ mosh_smear 0.40
         blur: new FxEnvelope('blur', { intensity: 0.7, decayTime: 3.0, params: { radius: 8.0 } }),
         channelsmear: new FxEnvelope('channelsmear', { intensity: 0.75, decayTime: 3.0, params: { window: 40.0 } }),
         chromadrift: new FxEnvelope('chromadrift', { intensity: 0.8, decayTime: 3.0, params: { drift: 0.5 } }),
-        edges: new FxEnvelope('edges', { intensity: 0.85, decayTime: 3.5, params: { threshold: 0.1 } }),
-        ghostascii: new FxEnvelope('ghostascii', { intensity: 0.9, decayTime: 4.0, params: { cell: 10.0, dim: 0.35, opacity: 1.0 } }),
+        edges: new FxEnvelope('edges', { intensity: 0.6, decayTime: 3.5, params: { threshold: 0.1 } }),
+        ghostascii: new FxEnvelope('ghostascii', { intensity: 0.6, decayTime: 4.0, params: { cell: 10.0, dim: 0.35, opacity: 1.0 } }),
         grayscale: new FxEnvelope('grayscale', { intensity: 0.8, decayTime: 3.0 }),
         invert: new FxEnvelope('invert', { intensity: 0.8, decayTime: 2.5 }),
         lcd: new FxEnvelope('lcd', { intensity: 0.75, decayTime: 3.0, params: { offset: 0.02 } }),
@@ -2266,7 +2271,7 @@ mosh_smear 0.40
         scan: new FxEnvelope('scan', { intensity: 0.8, decayTime: 3.0, params: { band: 48.0, length: 120.0 } }),
         sinewarp: new FxEnvelope('sinewarp', { intensity: 0.75, decayTime: 3.0, params: { amp: 0.02, wave: 0.15 } }),
         blockdisplace: new FxEnvelope('blockdisplace', { intensity: 0.8, decayTime: 3.0, params: { blocks: 8.0 } }),
-        bitplane: new FxEnvelope('bitplane', { intensity: 0.8, decayTime: 2.5, params: { plane: 4.0 } })
+        bitplane: new FxEnvelope('bitplane', { intensity: 0.6, decayTime: 2.5, params: { plane: 4.0 } })
       };
 
       this.applyAsciiPalette();
@@ -2690,6 +2695,22 @@ mosh_smear 0.40
     return CUSTOM_REACTIVITY_MODES[key] || REACTIVITY_MODES[key] || null;
   }
 
+  // FX that multiply the image down (ascii crushes the base to 0.18
+  // under the glyphs, ghostascii dims it to 0.35, edges mixes toward
+  // an edge map that is ~0 almost everywhere, bitplane binarises to
+  // 0/1, crt vignettes the corners away, bitcrush/dither quantise
+  // down). Their envelopes last 2.5-5s while beats arrive ~every 0.5s,
+  // so several stack and the image stays dark for a fifth of a song
+  // or more — measured in a simulation of the real envelope code, not
+  // guessed (see test-343-darken-fix.js: median brightness 0.71 at
+  // 120bpm, below half brightness 22% of the time, near-black 7%).
+  // Two rules keep the image visible: these intensities are capped at
+  // 0.6 in the FX table below, and the beat path retires the
+  // most-decayed active darkener before firing a new one, so at most
+  // one beat-fired darkener is ever active. Manual / DSL / latched
+  // triggers bypass the retire rule — that is the user asking for it.
+  const DARKENING_FX = ['ascii', 'ghostascii', 'edges', 'bitplane', 'crt', 'bitcrush', 'dither'];
+
   // --- Multi-Track Director ---
   class InfinityDirector {
     constructor(library, renderer, audio, mouse) {
@@ -2806,6 +2827,24 @@ mosh_smear 0.40
       });
     }
 
+    // Retire the most-decayed active darkening envelope before a new
+    // darkener fires on a beat (see DARKENING_FX). The one about to
+    // fire is exempt, latched envelopes are never retired — a latch
+    // is the user asking for that effect to stay — and anything
+    // already decayed below 0.05 is gone on its own. Zeroing the
+    // envelope (not the latch) lets it re-fire normally later.
+    retireDarkFx(exceptName) {
+      let worst = null;
+      for (const name of DARKENING_FX) {
+        if (name === exceptName) continue;
+        const env = this.renderer.fx[name];
+        if (env && !env.latch && env.currentValue > 0.05) {
+          if (!worst || env.currentValue < this.renderer.fx[worst].currentValue) worst = name;
+        }
+      }
+      if (worst) this.renderer.fx[worst].currentValue = 0.0;
+    }
+
     tick() {
       const now = performance.now();
       const dt = (now - this.lastTick) * 0.001;
@@ -2845,17 +2884,21 @@ mosh_smear 0.40
 
       if (audioStatus.isBeat && this.autoFxOnBeat && mode.beatFx) {
         const randomFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
+        if (DARKENING_FX.includes(randomFx)) this.retireDarkFx(randomFx);
         this.renderer.triggerFx(randomFx);
 
         // strong beat: layer a second, different effect on top. the
         // renderer applies every active envelope, so the two stack
         // instead of replacing each other — during a busy section
-        // several fx overlap at different decay stages.
+        // several fx overlap at different decay stages. darkening
+        // ones are the exception: the retire above keeps at most one
+        // beat-fired darkener active, or the image stays dark.
         if (this.audio.bass > 0.5 && this.fxKeys.length > 1) {
           let secondFx = randomFx;
           while (secondFx === randomFx) {
             secondFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
           }
+          if (DARKENING_FX.includes(secondFx)) this.retireDarkFx(secondFx);
           this.renderer.triggerFx(secondFx);
         }
 
