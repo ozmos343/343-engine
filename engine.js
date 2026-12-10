@@ -2008,7 +2008,13 @@ mosh_smear 0.40
     }
 
     initEvents() {
-      window.addEventListener('mousemove', (e) => {
+      // Pointer events (not mouse-only): mouse, touch, and pen all go
+      // through the same path, so a finger drag on a phone smears just
+      // like a mouse drag on desktop. Touch/pen moves only count while
+      // the pointer is down — hover tracking stays mouse-only, so a
+      // touch scrolling a panel does not inject velocity into the shader.
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' && !this.isDown) return;
         const rect = this.canvas.getBoundingClientRect();
         this.prevX = this.x;
         this.prevY = this.y;
@@ -2019,12 +2025,22 @@ mosh_smear 0.40
         this.velY = (this.y - this.prevY) * 15.0;
       });
 
-      window.addEventListener('mousedown', () => {
-        this.isDown = true;
-        this.clickWave = 1.0;
+      window.addEventListener('pointerdown', (e) => {
+        // Mouse keeps the old behaviour (press anywhere = wave).
+        // Touch/pen only count when the press lands on the canvas, so
+        // tapping a button or scrolling a sheet never fires a burst.
+        const onCanvas = e.target === this.canvas || e.target.id === 'viewport';
+        if (e.pointerType === 'mouse' || onCanvas) {
+          this.isDown = true;
+          this.clickWave = 1.0;
+        }
       });
 
-      window.addEventListener('mouseup', () => {
+      window.addEventListener('pointerup', () => {
+        this.isDown = false;
+      });
+
+      window.addEventListener('pointercancel', () => {
         this.isDown = false;
       });
     }
