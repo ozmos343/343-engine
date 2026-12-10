@@ -192,6 +192,48 @@ mosh_smear 0.40
     uniform float uFxCrt;
     uniform float uFxBitcrush;
     uniform float uFxSlitscan;
+    // gigglebitch ports (Dec 10, 2026): one uniform per ported effect,
+    // following the same envelope pattern as the ten above.
+    uniform float uFxBlur;
+    uniform float uFxChannelSmear;
+    uniform float uFxChromaDrift;
+    uniform float uFxEdges;
+    uniform float uFxGhostAscii;
+    uniform float uFxGrayscale;
+    uniform float uFxInvert;
+    uniform float uFxLcd;
+    uniform float uFxMirror;
+    uniform float uFxMoire;
+    uniform float uFxNoise;
+    uniform float uFxPixelate;
+    uniform float uFxRotate;
+    uniform float uFxRowEcho;
+    uniform float uFxScan;
+    uniform float uFxSineWarp;
+    uniform float uFxBlockDisplace;
+    uniform float uFxBitplane;
+
+    uniform float uBlurRadius;
+    uniform float uSmearWindow;
+    uniform float uDriftAmount;
+    uniform float uEdgeThresh;
+    uniform float uGhostCellSize;
+    uniform float uGhostDim;
+    uniform float uGhostOpacity;
+    uniform float uLcdOffset;
+    uniform float uMirrorAxis;
+    uniform float uMoireFreq;
+    uniform float uMoireAmp;
+    uniform float uNoiseAmount;
+    uniform float uPixelSize;
+    uniform float uRotateTurns;
+    uniform float uEchoGap;
+    uniform float uScanBand;
+    uniform float uScanLength;
+    uniform float uSineAmp;
+    uniform float uSineWave;
+    uniform float uBlockGrid;
+    uniform float uBitplane;
 
     uniform float uAsciiCellSize;
     uniform float uAsciiCharCount;
@@ -239,6 +281,22 @@ mosh_smear 0.40
 
     float luminance(vec3 c) {
       return dot(c, vec3(0.299, 0.587, 0.114));
+    }
+
+    // HSV helpers for chroma_drift (gigglebitch quantizes hue into
+    // buckets and offsets each one). Standard branchless-ish forms.
+    vec3 rgb2hsv(vec3 c) {
+      vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+      vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+      vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+      float d = q.x - min(q.w, q.y);
+      float e = 1.0e-10;
+      return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+    }
+    vec3 hsv2rgb(vec3 c) {
+      vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+      vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+      return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
     }
 
     float bayer4(vec2 p) {
@@ -324,6 +382,50 @@ mosh_smear 0.40
       if (activeCrt > 0.01) {
         vec2 curvedUv = crtCurve(uv, uCrtCurvature);
         uv = mix(uv, curvedUv, activeCrt * 0.8);
+      }
+
+      // --- gigglebitch ports: UV transforms (applied before the stems
+      // are sampled, like crt) ---
+      // pixelate: one pixel per size×size block (gigglebitch rust
+      // parity, nearest upsample). The mix ramps the quantisation in
+      // with the envelope instead of snapping it on.
+      if (uFxPixelate > 0.01) {
+        vec2 cells = uResolution / uPixelSize;
+        vec2 quantUv = (floor(uv * cells) + 0.5) / cells;
+        uv = mix(uv, quantUv, clamp(uFxPixelate, 0.0, 1.0));
+      }
+      // mirror: fold one half onto the other (gigglebitch rust parity).
+      // axis 0 = horizontal (left folds onto right), 1 = vertical.
+      if (uFxMirror > 0.01) {
+        vec2 folded = uv;
+        if (uMirrorAxis < 0.5) {
+          folded.x = uv.x < 0.5 ? 1.0 - uv.x : uv.x;
+        } else {
+          folded.y = uv.y < 0.5 ? 1.0 - uv.y : uv.y;
+        }
+        uv = mix(uv, folded, clamp(uFxMirror, 0.0, 1.0));
+      }
+      // rotate: quarter-turns clockwise around the centre (gigglebitch
+      // rust parity). Aspect-corrected so the turn is a true 90° on
+      // wide canvases; edges clamp like the rest of the engine.
+      if (uFxRotate > 0.01) {
+        vec2 c = uv - 0.5;
+        float aspect = uResolution.x / uResolution.y;
+        c.x *= aspect;
+        float ang = uRotateTurns * 1.5707963;
+        float cs = cos(ang);
+        float sn = sin(ang);
+        c = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs);
+        c.x /= aspect;
+        uv = mix(uv, c + 0.5, clamp(uFxRotate, 0.0, 1.0));
+      }
+      // sine_warp: each row rolled sideways by a sine of its height
+      // (gigglebitch glitch.py, amp in fractions of the width,
+      // wavelength in fractions of the height). fract() wraps exactly
+      // like the numpy roll it mirrors.
+      if (uFxSineWarp > 0.01) {
+        float wave = sin(uv.y * 6.28318 / uSineWave + uTime * 1.5) * uSineAmp;
+        uv.x = fract(uv.x + wave * uFxSineWarp);
       }
 
       vec2 mouseDisplacement = vec2(0.0);
@@ -557,6 +659,184 @@ mosh_smear 0.40
         composite = mix(composite, crushed, activeBitcrush);
       }
 
+      // --- gigglebitch ports: per-pixel colour ops on the composite ---
+      // grayscale: rec.709 luminance in all three channels (gigglebitch
+      // rust parity). The engine's luminance() is rec.601 weights — the
+      // difference is a hair of red weight; consistency with the rest
+      // of the shader wins over a second luma path.
+      float activeGray = uFxGrayscale;
+      if (activeGray > 0.01) {
+        composite = mix(composite, vec3(luminance(composite)), activeGray);
+      }
+      // invert: 255 minus the value on every channel (gigglebitch
+      // glitch.py). A classic VJ strobe flash at full envelope.
+      float activeInvert = uFxInvert;
+      if (activeInvert > 0.01) {
+        composite = mix(composite, 1.0 - composite, activeInvert);
+      }
+      // noise: uniform per-pixel, per-channel noise in [-amount,
+      // +amount] (gigglebitch rust parity). Animated at 24fps so it
+      // reads as live grain instead of stuck pixels.
+      float activeNoise = uFxNoise;
+      if (activeNoise > 0.01) {
+        float n = hash(uv * uResolution + floor(uTime * 24.0)) * 2.0 - 1.0;
+        composite = clamp(composite + n * uNoiseAmount * activeNoise, 0.0, 1.0);
+      }
+      // moire: a sine interference pattern added to the image, scaled
+      // by luminance (gigglebitch glitch.py). Angle is fixed at 0.5
+      // rad (diagonal); freq/amp are the params.
+      float activeMoire = uFxMoire;
+      if (activeMoire > 0.01) {
+        float mAng = 0.5;
+        vec2 mCoord = vec2(uv.x * uResolution.x, uv.y * uResolution.y);
+        float g = (sin(6.28318 * uMoireFreq * (mCoord.x * cos(mAng) + mCoord.y * sin(mAng))) + 1.0) * 0.5;
+        composite += uMoireAmp * (g - 0.5) * (0.3 + luminance(composite)) * activeMoire;
+      }
+      // chroma_drift: hue quantised into 6 buckets, each bucket offset
+      // by a hash (gigglebitch glitch.py, HSV round-trip). The offsets
+      // change every 2s. Scaled to ±0.15 hue at the default drift=0.5
+      // — the raw ±0.5 would rainbow the whole frame on a beat flash.
+      float activeDrift = uFxChromaDrift;
+      if (activeDrift > 0.01) {
+        vec3 hsv = rgb2hsv(composite);
+        float bucket = floor(hsv.x * 6.0);
+        float off = (hash(vec2(bucket, floor(uTime * 0.5))) - 0.5) * uDriftAmount * 0.6;
+        hsv.x = fract(hsv.x + off * activeDrift);
+        composite = mix(composite, hsv2rgb(hsv), activeDrift);
+      }
+      // bitplane: a single bit plane of the 8-bit value, per channel
+      // (gigglebitch glitch.py). NOT the same as bitcrush — bitcrush
+      // quantises to 4 levels, this isolates one bit (binary output).
+      // Default plane 4 (a mid bit: structured, not noise, not a
+      // threshold). The gigglebitch default is a random plane 1-6.
+      float activeBitplane = uFxBitplane;
+      if (activeBitplane > 0.01) {
+        vec3 bits = floor(composite * 255.0);
+        vec3 plane = mod(floor(bits / pow(2.0, uBitplane)), 2.0);
+        composite = mix(composite, plane, activeBitplane);
+      }
+      // edges: Sobel edge map as a layer (gigglebitch glitch.py, sobel
+      // mode, threshold 0.1). Computed on stem1 — the composite itself
+      // is a per-pixel variable, not a texture, so its neighbourhood
+      // can't be sampled; stem1 is the dominant layer (vol 1.0).
+      // Dropped: scharr/prewitt/roberts/laplacian modes and invert.
+      float activeEdges = uFxEdges;
+      if (activeEdges > 0.01) {
+        vec2 tx = vec2(1.0 / uResolution.x, 1.0 / uResolution.y);
+        float e00 = luminance(texture2D(uStem1, displacedUv + vec2(-tx.x, -tx.y)).rgb);
+        float e10 = luminance(texture2D(uStem1, displacedUv + vec2(0.0, -tx.y)).rgb);
+        float e20 = luminance(texture2D(uStem1, displacedUv + vec2(tx.x, -tx.y)).rgb);
+        float e01 = luminance(texture2D(uStem1, displacedUv + vec2(-tx.x, 0.0)).rgb);
+        float e21 = luminance(texture2D(uStem1, displacedUv + vec2(tx.x, 0.0)).rgb);
+        float e02 = luminance(texture2D(uStem1, displacedUv + vec2(-tx.x, tx.y)).rgb);
+        float e12 = luminance(texture2D(uStem1, displacedUv + vec2(0.0, tx.y)).rgb);
+        float e22 = luminance(texture2D(uStem1, displacedUv + vec2(tx.x, tx.y)).rgb);
+        float gx = -e00 - 2.0 * e10 - e20 + e02 + 2.0 * e12 + e22;
+        float gy = -e00 - 2.0 * e01 - e02 + e20 + 2.0 * e21 + e22;
+        float mag = clamp(sqrt(gx * gx + gy * gy) / 5.657, 0.0, 1.0);
+        mag = mag >= uEdgeThresh ? mag : 0.0;
+        composite = mix(composite, vec3(mag), activeEdges);
+      }
+
+      // --- gigglebitch ports: previous-frame ops ---
+      // The composite is a per-pixel variable, so effects that need to
+      // sample the image at another UV read the feedback texture
+      // (uFeedback) instead — one frame old, which is invisible at
+      // 60fps inside a 2-4s envelope flash. All offsets are clamped
+      // (the textures are CLAMP_TO_EDGE) and fetches are hoisted out
+      // of divergent branches.
+      // lcd: copies of the image, each rolled sideways and
+      // channel-rotated, averaged (gigglebitch rust parity, copies=3,
+      // offset=0.02). Copy i rolls by (i-1)*offset and rotates its
+      // channels by i mod 3.
+      float activeLcd = uFxLcd;
+      if (activeLcd > 0.01) {
+        vec3 lc0 = texture2D(uFeedback, clamp(uv + vec2(-uLcdOffset, 0.0), 0.001, 0.999)).rgb;
+        vec3 lc1 = texture2D(uFeedback, uv).rgb;
+        vec3 lc2 = texture2D(uFeedback, clamp(uv + vec2(uLcdOffset, 0.0), 0.001, 0.999)).rgb;
+        vec3 lcd = (lc0 + vec3(lc1.g, lc1.b, lc1.r) + vec3(lc2.b, lc2.r, lc2.g)) / 3.0;
+        composite = mix(composite, lcd, activeLcd);
+      }
+      // blur: gaussian soft focus (gigglebitch glitch.py, gaussian
+      // mode, radius=8px). 9-tap box over the previous frame — the
+      // current composite has no texture to sample. Dropped: box,
+      // motion and radial modes (motion needs an angle, radial a
+      // centre; gaussian is the default preset).
+      float activeBlur = uFxBlur;
+      if (activeBlur > 0.01) {
+        vec3 blurred = vec3(0.0);
+        for (int i = -1; i <= 1; i++) {
+          for (int j = -1; j <= 1; j++) {
+            blurred += texture2D(uFeedback, clamp(uv + vec2(float(i), float(j)) * uBlurRadius / uResolution, 0.001, 0.999)).rgb;
+          }
+        }
+        composite = mix(composite, blurred / 9.0, activeBlur);
+      }
+      // channel_smear: one channel smeared along its row by taking the
+      // max over a window (gigglebitch glitch.py, max mode, window=40).
+      // The channel cycles red/green/blue every 2s (the gigglebitch
+      // default is a random channel per application). 8 taps span the
+      // window. Dropped: mean mode, column axis.
+      float activeSmear = uFxChannelSmear;
+      if (activeSmear > 0.01) {
+        float chSel = mod(floor(uTime * 0.5), 3.0);
+        float best = 0.0;
+        for (int k = 0; k < 8; k++) {
+          vec3 tap = texture2D(uFeedback, clamp(uv + vec2(float(k) * uSmearWindow / 7.0 / uResolution.x, 0.0), 0.001, 0.999)).rgb;
+          float v = chSel < 0.5 ? tap.r : (chSel < 1.5 ? tap.g : tap.b);
+          best = max(best, v);
+        }
+        vec3 smeared = composite;
+        if (chSel < 0.5) smeared.r = best;
+        else if (chSel < 1.5) smeared.g = best;
+        else smeared.b = best;
+        composite = mix(composite, smeared, activeSmear);
+      }
+      // block_displace: random blocks copied from elsewhere in the
+      // image (gigglebitch glitch.py, blocks=8). A block grid hashed
+      // against time: ~15% of blocks sample a hash-offset position.
+      // Dropped: the exact random block sizes/positions (the shader
+      // works on a fixed grid instead).
+      float activeBlock = uFxBlockDisplace;
+      if (activeBlock > 0.01) {
+        vec2 grid = vec2(uBlockGrid, uBlockGrid * 0.75);
+        vec2 block = floor(uv * grid);
+        float bt = floor(uTime * 2.0);
+        float bh = hash(block + bt);
+        vec2 off = vec2(hash(block + bt + 1.0) - 0.5, hash(block + bt + 2.0) - 0.5) * 0.25 * step(0.85, bh);
+        vec3 displaced = texture2D(uFeedback, clamp(uv + off, 0.001, 0.999)).rgb;
+        composite = mix(composite, displaced, activeBlock);
+      }
+      // row_echo: rows copied downward to echo rows below them
+      // (gigglebitch glitch.py, echoes=6, max_gap=60px). A row is an
+      // echo target when its hash clears 0.92; it shows the row
+      // 1-7 rows above (gap param in px, 8px rows).
+      float activeEcho = uFxRowEcho;
+      if (activeEcho > 0.01) {
+        float rowH = 8.0 / uResolution.y;
+        float row = floor(uv.y / rowH);
+        float et = floor(uTime * 0.5);
+        float isEcho = step(0.92, hash(vec2(row, et)));
+        float gapRows = 1.0 + floor(hash(vec2(row, et + 3.0)) * max(1.0, uEchoGap / 8.0));
+        vec3 echoed = texture2D(uFeedback, clamp(vec2(uv.x, uv.y - gapRows * rowH), 0.001, 0.999)).rgb;
+        composite = mix(composite, mix(composite, echoed, isEcho), activeEcho);
+      }
+      // scan: a horizontal band smeared along its angle (gigglebitch
+      // rust parity, band=48px, length=120px, angle=0). The band
+      // position is hashed every 2s so it doesn't flicker per frame.
+      // 5 taps span ~2× the length — the rust version averages 241.
+      float activeScan = uFxScan;
+      if (activeScan > 0.01) {
+        float bandH = uScanBand / uResolution.y;
+        float bandY = hash(vec2(floor(uTime * 0.5), 1.0));
+        float inBand = 1.0 - smoothstep(0.0, bandH * 0.5, abs(uv.y - bandY));
+        vec3 acc = vec3(0.0);
+        for (int k = -2; k <= 2; k++) {
+          acc += texture2D(uFeedback, clamp(uv + vec2(float(k) * uScanLength * 0.5 / uResolution.x, 0.0), 0.001, 0.999)).rgb;
+        }
+        composite = mix(composite, mix(composite, acc / 5.0, inBand), activeScan);
+      }
+
       float activeAscii = uFxAscii;
       if (uMouseMode == 10) activeAscii = max(activeAscii, brushInfluence);
       if (activeAscii > 0.01) {
@@ -645,6 +925,29 @@ mosh_smear 0.40
         vec3 asciiOverlay = mix(cellColor * 0.18, asciiColor, glyphAlpha);
         float asciiStrength = activeAscii * toneMask * 0.92;
         composite = mix(composite, asciiOverlay, asciiStrength);
+      }
+
+      // ghost_ascii: glyphs stamped over a DIMMED base (gigglebitch
+      // ascii.py — base * dim, glyph mask replaces the dimmed base
+      // where glyphs are). Same atlas as ascii, fixed grid layout,
+      // full-colour glyphs; cell/dim/opacity are the params. Unlike
+      // ascii it never drifts or scatters — it just haunts.
+      float activeGhost = uFxGhostAscii;
+      if (activeGhost > 0.01) {
+        vec2 gCellSizeVec = vec2(uGhostCellSize, uGhostCellSize * 1.6);
+        vec2 gCellCount = uResolution / gCellSizeVec;
+        vec2 gCellIndex = floor(uv * gCellCount);
+        vec2 gCellUv = fract(uv * gCellCount);
+        vec2 gCellCenterUv = clamp((gCellIndex + 0.5) / gCellCount, 0.0, 1.0);
+        vec3 gCellColor = composite;
+        float gLuma = clamp(luminance(gCellColor), 0.0, 0.999);
+        float gCharIdx = floor(gLuma * uAsciiCharCount);
+        vec2 gAtlasUv = vec2((gCharIdx + gCellUv.x) / uAsciiCharCount, gCellUv.y);
+        float gGlyphAlpha = texture2D(uAsciiAtlas, gAtlasUv).a;
+        float gMask = step(0.02, gGlyphAlpha) * uGhostOpacity;
+        vec3 gGlyphs = gCellColor * 1.45 * gGlyphAlpha;
+        vec3 ghosted = composite * uGhostDim * (1.0 - gMask) + gGlyphs * gMask;
+        composite = mix(composite, ghosted, activeGhost);
       }
 
       float persistence = clamp(totalMosh * 0.55, 0.0, 0.82);
@@ -900,7 +1203,7 @@ mosh_smear 0.40
 
       // Fx pool is director.fxKeys, so the embed `fx=` option can narrow
       // the pool (auto-fx-on-beat already picks from the same list).
-      // Unfiltered it is the same ten fx.
+      // Unfiltered it is the same twenty-seven fx.
       const fxCandidates = this.director.fxKeys;
       const chosenFx = fxCandidates[Math.floor(Math.random() * fxCandidates.length)];
       this.renderer.triggerFx(chosenFx);
@@ -1159,6 +1462,22 @@ mosh_smear 0.40
               if (action.includes('thresh=')) env.params.thresh = parseFloat(action.match(/thresh=([\d.]+)/)[1]);
             } else if (fxKey === 'crt') {
               if (action.includes('curvature=')) env.params.curvature = parseFloat(action.match(/curvature=([\d.]+)/)[1]);
+            }
+
+            // Generic param overrides: any numeric param the envelope
+            // declares can be set from the DSL (fx.pixelate trigger
+            // size=12 ...). This also fixes the older keys — jpeg
+            // blockSize, dither levels and slitscan speed were named
+            // in the scene presets but never actually parsed.
+            if (env.params) {
+              for (const p of Object.keys(env.params)) {
+                const m = action.match(new RegExp(p + '=([\\d.]+)'));
+                if (m) env.params[p] = parseFloat(m[1]);
+              }
+              if (action.includes('axis=')) {
+                const am = action.match(/axis=(\w+)/);
+                if (am && env.params.axis !== undefined) env.params.axis = am[1] === 'vertical' ? 1 : 0;
+              }
             }
 
             env.trigger();
@@ -1705,7 +2024,29 @@ mosh_smear 0.40
         vhs: new FxEnvelope('vhs', { intensity: 0.85, decayTime: 4.0 }),
         crt: new FxEnvelope('crt', { intensity: 0.7, decayTime: 5.0, params: { curvature: 1.0 } }),
         bitcrush: new FxEnvelope('bitcrush', { intensity: 0.8, decayTime: 3.0 }),
-        slitscan: new FxEnvelope('slitscan', { intensity: 0.85, decayTime: 4.0, params: { speed: 1.2 } })
+        slitscan: new FxEnvelope('slitscan', { intensity: 0.85, decayTime: 4.0, params: { speed: 1.2 } }),
+        // gigglebitch ports (Dec 10, 2026): key names follow the
+        // engine's no-underscore convention (pixelsort, scanlines).
+        // gigglebitch snake_case in parens. Params carry the
+        // gigglebitch defaults; the DSL can override any of them.
+        blur: new FxEnvelope('blur', { intensity: 0.7, decayTime: 3.0, params: { radius: 8.0 } }),
+        channelsmear: new FxEnvelope('channelsmear', { intensity: 0.75, decayTime: 3.0, params: { window: 40.0 } }),
+        chromadrift: new FxEnvelope('chromadrift', { intensity: 0.8, decayTime: 3.0, params: { drift: 0.5 } }),
+        edges: new FxEnvelope('edges', { intensity: 0.85, decayTime: 3.5, params: { threshold: 0.1 } }),
+        ghostascii: new FxEnvelope('ghostascii', { intensity: 0.9, decayTime: 4.0, params: { cell: 10.0, dim: 0.35, opacity: 1.0 } }),
+        grayscale: new FxEnvelope('grayscale', { intensity: 0.8, decayTime: 3.0 }),
+        invert: new FxEnvelope('invert', { intensity: 0.8, decayTime: 2.5 }),
+        lcd: new FxEnvelope('lcd', { intensity: 0.75, decayTime: 3.0, params: { offset: 0.02 } }),
+        mirror: new FxEnvelope('mirror', { intensity: 0.8, decayTime: 3.0, params: { axis: 0 } }),
+        moire: new FxEnvelope('moire', { intensity: 0.7, decayTime: 3.0, params: { freq: 0.55, amp: 0.25 } }),
+        noise: new FxEnvelope('noise', { intensity: 0.7, decayTime: 2.5, params: { amount: 0.2 } }),
+        pixelate: new FxEnvelope('pixelate', { intensity: 0.85, decayTime: 3.0, params: { size: 8.0 } }),
+        rotate: new FxEnvelope('rotate', { intensity: 0.8, decayTime: 3.0, params: { turns: 1.0 } }),
+        rowecho: new FxEnvelope('rowecho', { intensity: 0.75, decayTime: 3.0, params: { gap: 60.0 } }),
+        scan: new FxEnvelope('scan', { intensity: 0.8, decayTime: 3.0, params: { band: 48.0, length: 120.0 } }),
+        sinewarp: new FxEnvelope('sinewarp', { intensity: 0.75, decayTime: 3.0, params: { amp: 0.02, wave: 0.15 } }),
+        blockdisplace: new FxEnvelope('blockdisplace', { intensity: 0.8, decayTime: 3.0, params: { blocks: 8.0 } }),
+        bitplane: new FxEnvelope('bitplane', { intensity: 0.8, decayTime: 2.5, params: { plane: 4.0 } })
       };
 
       this.updateAsciiAtlas(ASCII_PALETTES[0].chars);
@@ -1771,6 +2112,45 @@ mosh_smear 0.40
         fxCrt: gl.getUniformLocation(this.program, 'uFxCrt'),
         fxBitcrush: gl.getUniformLocation(this.program, 'uFxBitcrush'),
         fxSlitscan: gl.getUniformLocation(this.program, 'uFxSlitscan'),
+        fxBlur: gl.getUniformLocation(this.program, 'uFxBlur'),
+        fxChannelSmear: gl.getUniformLocation(this.program, 'uFxChannelSmear'),
+        fxChromaDrift: gl.getUniformLocation(this.program, 'uFxChromaDrift'),
+        fxEdges: gl.getUniformLocation(this.program, 'uFxEdges'),
+        fxGhostAscii: gl.getUniformLocation(this.program, 'uFxGhostAscii'),
+        fxGrayscale: gl.getUniformLocation(this.program, 'uFxGrayscale'),
+        fxInvert: gl.getUniformLocation(this.program, 'uFxInvert'),
+        fxLcd: gl.getUniformLocation(this.program, 'uFxLcd'),
+        fxMirror: gl.getUniformLocation(this.program, 'uFxMirror'),
+        fxMoire: gl.getUniformLocation(this.program, 'uFxMoire'),
+        fxNoise: gl.getUniformLocation(this.program, 'uFxNoise'),
+        fxPixelate: gl.getUniformLocation(this.program, 'uFxPixelate'),
+        fxRotate: gl.getUniformLocation(this.program, 'uFxRotate'),
+        fxRowEcho: gl.getUniformLocation(this.program, 'uFxRowEcho'),
+        fxScan: gl.getUniformLocation(this.program, 'uFxScan'),
+        fxSineWarp: gl.getUniformLocation(this.program, 'uFxSineWarp'),
+        fxBlockDisplace: gl.getUniformLocation(this.program, 'uFxBlockDisplace'),
+        fxBitplane: gl.getUniformLocation(this.program, 'uFxBitplane'),
+        blurRadius: gl.getUniformLocation(this.program, 'uBlurRadius'),
+        smearWindow: gl.getUniformLocation(this.program, 'uSmearWindow'),
+        driftAmount: gl.getUniformLocation(this.program, 'uDriftAmount'),
+        edgeThresh: gl.getUniformLocation(this.program, 'uEdgeThresh'),
+        ghostCellSize: gl.getUniformLocation(this.program, 'uGhostCellSize'),
+        ghostDim: gl.getUniformLocation(this.program, 'uGhostDim'),
+        ghostOpacity: gl.getUniformLocation(this.program, 'uGhostOpacity'),
+        lcdOffset: gl.getUniformLocation(this.program, 'uLcdOffset'),
+        mirrorAxis: gl.getUniformLocation(this.program, 'uMirrorAxis'),
+        moireFreq: gl.getUniformLocation(this.program, 'uMoireFreq'),
+        moireAmp: gl.getUniformLocation(this.program, 'uMoireAmp'),
+        noiseAmount: gl.getUniformLocation(this.program, 'uNoiseAmount'),
+        pixelSize: gl.getUniformLocation(this.program, 'uPixelSize'),
+        rotateTurns: gl.getUniformLocation(this.program, 'uRotateTurns'),
+        echoGap: gl.getUniformLocation(this.program, 'uEchoGap'),
+        scanBand: gl.getUniformLocation(this.program, 'uScanBand'),
+        scanLength: gl.getUniformLocation(this.program, 'uScanLength'),
+        sineAmp: gl.getUniformLocation(this.program, 'uSineAmp'),
+        sineWave: gl.getUniformLocation(this.program, 'uSineWave'),
+        blockGrid: gl.getUniformLocation(this.program, 'uBlockGrid'),
+        bitplane: gl.getUniformLocation(this.program, 'uBitplane'),
         asciiCellSize: gl.getUniformLocation(this.program, 'uAsciiCellSize'),
         asciiCharCount: gl.getUniformLocation(this.program, 'uAsciiCharCount'),
         asciiColorMode: gl.getUniformLocation(this.program, 'uAsciiColorMode'),
@@ -1951,6 +2331,62 @@ mosh_smear 0.40
       gl.uniform1f(this.uLocations.fxCrt, fxVals.crt);
       gl.uniform1f(this.uLocations.fxBitcrush, fxVals.bitcrush);
       gl.uniform1f(this.uLocations.fxSlitscan, fxVals.slitscan);
+      gl.uniform1f(this.uLocations.fxBlur, fxVals.blur);
+      gl.uniform1f(this.uLocations.fxChannelSmear, fxVals.channelsmear);
+      gl.uniform1f(this.uLocations.fxChromaDrift, fxVals.chromadrift);
+      gl.uniform1f(this.uLocations.fxEdges, fxVals.edges);
+      gl.uniform1f(this.uLocations.fxGhostAscii, fxVals.ghostascii);
+      gl.uniform1f(this.uLocations.fxGrayscale, fxVals.grayscale);
+      gl.uniform1f(this.uLocations.fxInvert, fxVals.invert);
+      gl.uniform1f(this.uLocations.fxLcd, fxVals.lcd);
+      gl.uniform1f(this.uLocations.fxMirror, fxVals.mirror);
+      gl.uniform1f(this.uLocations.fxMoire, fxVals.moire);
+      gl.uniform1f(this.uLocations.fxNoise, fxVals.noise);
+      gl.uniform1f(this.uLocations.fxPixelate, fxVals.pixelate);
+      gl.uniform1f(this.uLocations.fxRotate, fxVals.rotate);
+      gl.uniform1f(this.uLocations.fxRowEcho, fxVals.rowecho);
+      gl.uniform1f(this.uLocations.fxScan, fxVals.scan);
+      gl.uniform1f(this.uLocations.fxSineWarp, fxVals.sinewarp);
+      gl.uniform1f(this.uLocations.fxBlockDisplace, fxVals.blockdisplace);
+      gl.uniform1f(this.uLocations.fxBitplane, fxVals.bitplane);
+
+      const blurParams = this.fx.blur.params;
+      gl.uniform1f(this.uLocations.blurRadius, blurParams.radius !== undefined ? blurParams.radius : 8.0);
+      const smearParams = this.fx.channelsmear.params;
+      gl.uniform1f(this.uLocations.smearWindow, smearParams.window !== undefined ? smearParams.window : 40.0);
+      const driftParams = this.fx.chromadrift.params;
+      gl.uniform1f(this.uLocations.driftAmount, driftParams.drift !== undefined ? driftParams.drift : 0.5);
+      const edgeParams = this.fx.edges.params;
+      gl.uniform1f(this.uLocations.edgeThresh, edgeParams.threshold !== undefined ? edgeParams.threshold : 0.1);
+      const ghostParams = this.fx.ghostascii.params;
+      gl.uniform1f(this.uLocations.ghostCellSize, ghostParams.cell !== undefined ? ghostParams.cell : 10.0);
+      gl.uniform1f(this.uLocations.ghostDim, ghostParams.dim !== undefined ? ghostParams.dim : 0.35);
+      gl.uniform1f(this.uLocations.ghostOpacity, ghostParams.opacity !== undefined ? ghostParams.opacity : 1.0);
+      const lcdParams = this.fx.lcd.params;
+      gl.uniform1f(this.uLocations.lcdOffset, lcdParams.offset !== undefined ? lcdParams.offset : 0.02);
+      const mirrorParams = this.fx.mirror.params;
+      gl.uniform1f(this.uLocations.mirrorAxis, mirrorParams.axis !== undefined ? mirrorParams.axis : 0);
+      const moireParams = this.fx.moire.params;
+      gl.uniform1f(this.uLocations.moireFreq, moireParams.freq !== undefined ? moireParams.freq : 0.55);
+      gl.uniform1f(this.uLocations.moireAmp, moireParams.amp !== undefined ? moireParams.amp : 0.25);
+      const noiseParams = this.fx.noise.params;
+      gl.uniform1f(this.uLocations.noiseAmount, noiseParams.amount !== undefined ? noiseParams.amount : 0.2);
+      const pixelateParams = this.fx.pixelate.params;
+      gl.uniform1f(this.uLocations.pixelSize, pixelateParams.size !== undefined ? pixelateParams.size : 8.0);
+      const rotateParams = this.fx.rotate.params;
+      gl.uniform1f(this.uLocations.rotateTurns, rotateParams.turns !== undefined ? rotateParams.turns : 1.0);
+      const echoParams = this.fx.rowecho.params;
+      gl.uniform1f(this.uLocations.echoGap, echoParams.gap !== undefined ? echoParams.gap : 60.0);
+      const scanParams = this.fx.scan.params;
+      gl.uniform1f(this.uLocations.scanBand, scanParams.band !== undefined ? scanParams.band : 48.0);
+      gl.uniform1f(this.uLocations.scanLength, scanParams.length !== undefined ? scanParams.length : 120.0);
+      const sineParams = this.fx.sinewarp.params;
+      gl.uniform1f(this.uLocations.sineAmp, sineParams.amp !== undefined ? sineParams.amp : 0.02);
+      gl.uniform1f(this.uLocations.sineWave, sineParams.wave !== undefined ? sineParams.wave : 0.15);
+      const blockParams = this.fx.blockdisplace.params;
+      gl.uniform1f(this.uLocations.blockGrid, blockParams.blocks !== undefined ? blockParams.blocks : 8.0);
+      const bitplaneParams = this.fx.bitplane.params;
+      gl.uniform1f(this.uLocations.bitplane, bitplaneParams.plane !== undefined ? bitplaneParams.plane : 4.0);
 
       const asciiParams = this.fx.ascii.params;
       gl.uniform1f(this.uLocations.asciiCellSize, asciiParams.cellSize || 14.0);
@@ -2047,7 +2483,14 @@ mosh_smear 0.40
 
       this.fxKeys = [
         'chroma', 'scanlines', 'jpeg', 'dither', 'pixelsort',
-        'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan'
+        'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan',
+        // gigglebitch ports. rotate is NOT in the beat pool: a random
+        // quarter-turn flash every few beats is disorienting — it stays
+        // settable via ?fx= / set {fx} / DSL, just never auto-fired.
+        'blur', 'channelsmear', 'chromadrift', 'edges', 'ghostascii',
+        'grayscale', 'invert', 'lcd', 'mirror', 'moire', 'noise',
+        'pixelate', 'rowecho', 'scan', 'sinewarp', 'blockdisplace',
+        'bitplane'
       ];
 
       this.recorder = null;
@@ -3184,7 +3627,7 @@ mosh_smear 0.40
     // URL params (bookmarkable) and the postMessage `set` command share
     // one applier, so the two channels can never drift apart. Every key
     // is validated/clamped; unknown keys are ignored.
-    const EMBED_FX_KEYS = ['chroma', 'scanlines', 'jpeg', 'dither', 'pixelsort', 'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan'];
+    const EMBED_FX_KEYS = ['chroma', 'scanlines', 'jpeg', 'dither', 'pixelsort', 'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan', 'blur', 'channelsmear', 'chromadrift', 'edges', 'ghostascii', 'grayscale', 'invert', 'lcd', 'mirror', 'moire', 'noise', 'pixelate', 'rotate', 'rowecho', 'scan', 'sinewarp', 'blockdisplace', 'bitplane'];
     const EMBED_SCENES = ['cyberpunk', 'vhs_ghost', 'glitchstorm', 'canibus_flow'];
     const EMBED_MOUSE_MODES = ['smear', 'xray', 'ripple', 'off', 'brush-ascii', 'brush-chroma', 'brush-scanlines', 'brush-jpeg', 'brush-dither', 'brush-pixelsort', 'brush-vhs', 'brush-crt', 'brush-bitcrush', 'brush-slitscan'];
     const clampEmbedNum = (v, lo, hi, fallback) => {
