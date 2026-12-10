@@ -3209,6 +3209,7 @@ mosh_smear 0.40
         if (msg.cmd === 'audio') {
           let bins = null;
           if (msg.data instanceof ArrayBuffer) bins = new Uint8Array(msg.data);
+          else if (msg.data instanceof Uint8Array) bins = msg.data;
           else if (Array.isArray(msg.data)) bins = Uint8Array.from(msg.data);
           if (bins) audio.feedExternal(bins);
         } else if (msg.cmd === 'set') {
