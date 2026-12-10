@@ -1498,6 +1498,13 @@ mosh_smear 0.40
       this.images = [];
       this.pools = { landscape: [], portrait: [], square: [] };
       this.onImagesUpdated = null;
+      // Lazy loading: decoded images are cached by path, in-flight
+      // loads are shared so the same file is never fetched twice, and
+      // failed paths are remembered so the background queue skips them.
+      this.cache = new Map();
+      this.inflight = new Map();
+      this.failed = new Set();
+      this.bgStarted = false;
     }
 
     async init() {
@@ -1539,11 +1546,15 @@ mosh_smear 0.40
       if (!this.images.length) {
         return { filename: 'procedural-genesis', isProcedural: true };
       }
-      if (preferredOrientation && this.pools[preferredOrientation]?.length) {
-        const pool = this.pools[preferredOrientation];
-        return pool[Math.floor(Math.random() * pool.length)];
-      }
-      return this.images[Math.floor(Math.random() * this.images.length)];
+      const pool = (preferredOrientation && this.pools[preferredOrientation]?.length)
+        ? this.pools[preferredOrientation]
+        : this.images;
+      // Prefer images that are already decoded, so swaps stay instant
+      // while the background queue is still filling the cache. Once the
+      // queue drains this is just the full pool again.
+      const loaded = pool.filter((it) => this.cache.has(it.path));
+      const source = loaded.length ? loaded : pool;
+      return source[Math.floor(Math.random() * source.length)];
     }
 
     createProceduralFallback(label = '343·ETERNITY ENGINE // 343·E²') {
@@ -1597,15 +1608,61 @@ mosh_smear 0.40
       if (!item || item.isProcedural) {
         return this.createProceduralFallback();
       }
-      return new Promise((resolve) => {
+      // Already decoded: hand back the cached image immediately.
+      const cached = this.cache.get(item.path);
+      if (cached) return Promise.resolve(cached);
+      // Already loading (e.g. the background queue got here first):
+      // share the in-flight load instead of fetching the file twice.
+      const pending = this.inflight.get(item.path);
+      if (pending) return pending;
+      const p = new Promise((resolve) => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
+        img.onload = () => {
+          this.cache.set(item.path, img);
+          this.inflight.delete(item.path);
+          this.kickBackground();
+          resolve(img);
+        };
         img.onerror = () => {
+          this.inflight.delete(item.path);
+          this.failed.add(item.path);
+          this.kickBackground();
           this.createProceduralFallback(item.filename).then(resolve);
         };
         img.src = item.path;
       });
+      this.inflight.set(item.path, p);
+      return p;
+    }
+
+    // Re-run the background pump after any load settles, on a fresh
+    // tick so the main thread breathes. No-op until the queue starts.
+    kickBackground() {
+      if (this.bgPump) setTimeout(this.bgPump, 0);
+    }
+
+    // Background loader: after the opening stems are on screen, stream
+    // the rest of the library in, a few at a time, so later swaps are
+    // instant. Network-bound and concurrency-limited (3 in flight), so
+    // it never blocks render or interaction; on-demand loads share the
+    // same in-flight map and jump the queue freely. Never throws — a
+    // failed item is remembered and skipped, the queue carries on.
+    startBackgroundLoad() {
+      if (this.bgStarted || !this.images.length) return;
+      this.bgStarted = true;
+      const CONCURRENCY = 3;
+      const queue = this.images.filter(
+        (it) => !this.cache.has(it.path) && !this.failed.has(it.path)
+      );
+      let next = 0;
+      this.bgPump = () => {
+        while (next < queue.length && this.inflight.size < CONCURRENCY) {
+          const item = queue[next++];
+          this.loadImage(item).catch(() => {});
+        }
+      };
+      this.bgPump();
     }
   }
 
@@ -1953,9 +2010,15 @@ mosh_smear 0.40
     }
 
     async init() {
-      await this.swapStem(0, 'landscape');
-      await this.swapStem(1, 'square');
-      await this.swapStem(2, 'portrait');
+      // The three opening stems load concurrently — first render waits
+      // for the slowest of the three, not the sum of all three.
+      await Promise.all([
+        this.swapStem(0, 'landscape'),
+        this.swapStem(1, 'square'),
+        this.swapStem(2, 'portrait'),
+      ]);
+      // The rest of the library streams in behind first render.
+      this.library.startBackgroundLoad();
     }
 
     async swapStem(stemIdx, preferredOrientation = null, specificItem = null) {
