@@ -95,6 +95,55 @@ bash share-public-url.sh
 
 ---
 
+## Embed — chrome-less visualizer (la.playa)
+
+`embed.html` is the same engine with no studio chrome: the same DOM ids as
+`index.html` (bootstrap wires them without null checks, so the DOM must
+stay in sync), CSS hiding `#studio-shell` + `#btn-hud-toggle`, mouse off
+and auto-VJ on by default. It takes its audio from the embedding page
+over `postMessage` — it never opens the mic itself.
+
+```
+https://343.casuconsulto.click/embed/
+https://343.casuconsulto.click/embed/?autovj=0&fx=ascii,chroma&gain=1.2
+```
+
+URL params (all optional; embed defaults in brackets):
+
+| param | values | default |
+| :--- | :--- | :--- |
+| `embed` | `1` | on in `embed.html`, off in `index.html` |
+| `autovj` | `1` / `0` | `1` |
+| `vjmode` | `loop` / `playlist` / `generative` | `generative` (overrides `autovj`) |
+| `scene` | `cyberpunk` / `vhs_ghost` / `glitchstorm` / `canibus_flow` | — |
+| `fx` | comma list of the 10 fx, or `all` | `all` |
+| `gain` (`sensitivity` is an alias) | `0.05`–`2.5` | `0.6` |
+| `mosh` | `0`–`1` | `0.2` |
+| `mouse` | `off` / `smear` / `xray` / `ripple` / `brush-*` | `off` |
+| `speed` | `0.1`–`3` | `1.0` |
+| `lfo` | `1` / `0` | `1` |
+| `images` | `343` (v1: bundled manifest only) | `343` |
+
+postMessage (embedder → iframe, `{type:'343-viz', ...}`; origins
+`*.casuconsulto.click` and `*.vercel.app` only):
+
+| message | effect |
+| :--- | :--- |
+| `{cmd:'audio', data:<uint8array 128 bins>}` | frequency bins (~30fps); the engine runs its mic-path band math + beat detection on them. No frame in 1.5s decays to silence. |
+| `{cmd:'set', ...}` | runtime option changes, same keys as the URL params |
+| `{cmd:'burst'}` | fire a mosh burst |
+| `{cmd:'pause'}` / `{cmd:'resume'}` | suspend / resume the render loop |
+
+The iframe posts back `{type:'343-viz', event:'ready', fx:[...], scenes:[...]}`
+on boot and `{event:'error', message}` if boot fails.
+
+The embedder owns the `AudioContext`: `createMediaElementSource(audioEl)`
+→ analyser (`fftSize` 256, smoothing `0.82`) → destination, then a
+`requestAnimationFrame` loop posts `getByteFrequencyData` bins. The audio
+must be CORS-clean for the analyser to read it — the audio origin must
+send `Access-Control-Allow-Origin` and the `<audio>` element needs
+`crossorigin="anonymous"`.
+
 ## Keyboard Controls & Hotkeys
 
 | Key | Action |
@@ -118,6 +167,8 @@ bash share-public-url.sh
 infinity-datamosh/
 ├── images/                         # Drop your images here (.jpg, .png, .webp) - auto-indexed!
 ├── index.html                      # Studio HUD, deck controls, and canvas layout
+├── embed.html                      # Chrome-less embed twin (la.playa visualizer, same DOM ids)
+├── assets/                         # og-image.png (1200x630) + apple-touch-icon.png (180x180)
 ├── engine.js                       # WebGL 1.0 engine, GLSL shaders, audio & VJ sequencer
 ├── style.css                       # Retro cyberpunk studio styling & responsive panels
 ├── server.js                       # Zero-dependency Node.js server with auto-indexer & upload API
