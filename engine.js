@@ -4,6 +4,13 @@
 (function () {
   'use strict';
 
+  // Narrow-screen (mobile) layout gate. The CSS breakpoint is
+  // max-width: 768px; JS mirrors it so pill labels and auto-vj match
+  // the layout the user actually sees.
+  function isNarrowLayout() {
+    return window.matchMedia('(max-width: 768px)').matches;
+  }
+
   // --- GLITCHÉ & MOSHE PALETTES ---
   const ASCII_PALETTES = [
     {
@@ -1111,7 +1118,7 @@ mosh_smear 0.40
         }
         if (btnVJ) {
           btnVJ.classList.add('btn-accent');
-          btnVJ.textContent = '🎲 Auto-VJ: ON';
+          btnVJ.textContent = isNarrowLayout() ? '🎲' : '🎲 Auto-VJ: ON';
         }
         this.generativeTimer = this.generativeDuration; // trigger immediate burst
         this.sequencer.pause();
@@ -1122,7 +1129,7 @@ mosh_smear 0.40
         }
         if (btnVJ) {
           btnVJ.classList.remove('btn-accent');
-          btnVJ.textContent = '🎲 Auto-VJ';
+          btnVJ.textContent = isNarrowLayout() ? '🎲' : '🎲 Auto-VJ';
         }
         this.loadPlaylistItem(this.playlistIndex);
       } else {
@@ -1133,7 +1140,7 @@ mosh_smear 0.40
         }
         if (btnVJ) {
           btnVJ.classList.remove('btn-accent');
-          btnVJ.textContent = '🎲 Auto-VJ';
+          btnVJ.textContent = isNarrowLayout() ? '🎲' : '🎲 Auto-VJ';
         }
       }
     }
@@ -1289,14 +1296,14 @@ mosh_smear 0.40
       this.director.isAutonomous = false; // Script takes over autonomous conductor
       document.getElementById('seq-status-badge').textContent = 'DSL: PLAYING';
       document.getElementById('seq-status-badge').classList.add('playing');
-      document.getElementById('btn-seq-play').textContent = '⏸ PAUSE';
+      document.getElementById('btn-seq-play').textContent = isNarrowLayout() ? '⏸' : '⏸ PAUSE';
     }
 
     pause() {
       this.isPlaying = false;
       document.getElementById('seq-status-badge').textContent = 'DSL: PAUSED';
       document.getElementById('seq-status-badge').classList.remove('playing');
-      document.getElementById('btn-seq-play').textContent = '▶ PLAY';
+      document.getElementById('btn-seq-play').textContent = isNarrowLayout() ? '▶' : '▶ PLAY';
     }
 
     reset() {
@@ -2981,7 +2988,10 @@ mosh_smear 0.40
     // Studio default: ?autovj / ?wallpaper engages generative mode. The
     // embed owns its own mode selection (autovj defaults ON there), so
     // this block is skipped in embed mode — autovj=0 must mean OFF.
-    if (!isEmbed && (urlParams.has('autovj') || urlParams.has('wallpaper') || urlParams.get('mode') === 'wallpaper')) {
+    // Narrow screens count as autovj-on too (mobile loads alive), unless
+    // ?autovj=0 is explicitly present.
+    const autovjOff = urlParams.get('autovj') === '0';
+    if (!isEmbed && !autovjOff && (urlParams.has('autovj') || urlParams.has('wallpaper') || urlParams.get('mode') === 'wallpaper' || isNarrowLayout())) {
       if (playlistVJ) {
         playlistVJ.setMode('generative');
       }
@@ -3005,6 +3015,210 @@ mosh_smear 0.40
         document.exitFullscreen().catch(() => {});
       }
     });
+
+    // --- MOBILE LAYOUT (max-width: 768px) ---
+    // Floating pills up top, bottom tab bar, panels as half-height
+    // sheets. Desktop is untouched: everything here is gated on the
+    // narrow-screen media query, and all state lives on the existing
+    // controls — the pills ARE the top-bar buttons, restyled by CSS,
+    // and the sheets ARE the existing panels, restyled by CSS.
+    function initMobileLayout() {
+      const panelMore = document.getElementById('panel-more');
+      const hintPill = document.getElementById('mobile-hint-pill');
+      const audioDeck = document.querySelector('.audio-transport-deck');
+      const audioSlot = document.getElementById('more-audio-slot');
+      const titleEl = document.querySelector('.app-title');
+      const btnWallpaper = document.getElementById('btn-wallpaper-mode');
+      const viewportEl = document.getElementById('viewport');
+      const sheets = [panelLeft, panelRight, panelBottom, panelMore].filter(Boolean);
+      const tabs = Array.from(document.querySelectorAll('.mobile-tab'));
+
+      const fullTitle = titleEl ? titleEl.textContent : '';
+      const fullWallpaperLabel = btnWallpaper ? btnWallpaper.textContent : '';
+      let savedCollapsed = null; // desktop collapsed state, restored on exit
+      let audioHome = null; // { parent, next } for the audio deck
+
+      // Short pill labels on narrow screens; full labels on desktop.
+      // Play + auto-vj are also rewritten by sequencer.play/pause and
+      // playlistVJ.setMode with the same narrow check, so a breakpoint
+      // crossing re-syncs them here.
+      function syncPillLabels() {
+        if (titleEl) titleEl.textContent = isNarrowLayout() ? '343·E²' : fullTitle;
+        if (btnWallpaper) btnWallpaper.textContent = isNarrowLayout() ? '👁' : fullWallpaperLabel;
+        const btnPlay = document.getElementById('btn-seq-play');
+        if (btnPlay) {
+          btnPlay.textContent = isNarrowLayout()
+            ? (sequencer.isPlaying ? '⏸' : '▶')
+            : (sequencer.isPlaying ? '⏸ PAUSE' : '▶ PLAY');
+        }
+        const btnVJ = document.getElementById('btn-toggle-autovj');
+        if (btnVJ) {
+          btnVJ.textContent = isNarrowLayout()
+            ? '🎲'
+            : (playlistVJ && playlistVJ.mode === 'generative' ? '🎲 Auto-VJ: ON' : '🎲 Auto-VJ');
+        }
+      }
+
+      function closeAllSheets() {
+        sheets.forEach((s) => s.classList.add('collapsed'));
+      }
+      function openSheet(panel) {
+        sheets.forEach((s) => s.classList.toggle('collapsed', s !== panel));
+      }
+      function syncTabs() {
+        tabs.forEach((tab) => {
+          const panel = document.getElementById(tab.dataset.panel);
+          const open = panel && !panel.classList.contains('collapsed');
+          tab.classList.toggle('active', !!open);
+          tab.setAttribute('aria-pressed', open ? 'true' : 'false');
+        });
+      }
+
+      // Tabs: tap to open, tap again to close. One sheet at a time.
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const panel = document.getElementById(tab.dataset.panel);
+          if (!panel) return;
+          dismissHint();
+          if (panel.classList.contains('collapsed')) openSheet(panel);
+          else panel.classList.add('collapsed');
+          syncTabs();
+        });
+      });
+
+      // Keep tabs in sync when a sheet is closed any other way (its own
+      // collapse button, a canvas tap, a drag-down close, ...).
+      if (typeof MutationObserver === 'function') {
+        const tabSync = new MutationObserver(syncTabs);
+        sheets.forEach((s) => tabSync.observe(s, { attributes: true, attributeFilter: ['class'] }));
+      }
+
+      const btnCollapseMore = document.getElementById('btn-collapse-more');
+      if (btnCollapseMore && panelMore) {
+        btnCollapseMore.addEventListener('click', () => panelMore.classList.add('collapsed'));
+      }
+
+      // More-sheet buttons delegate to the existing controls by clicking
+      // them, so no behaviour is duplicated. Opening the orchestrator
+      // or clean view also closes any open sheet first.
+      function delegateClick(srcId, dstId, closeFirst) {
+        const src = document.getElementById(srcId);
+        const dst = document.getElementById(dstId);
+        if (src && dst) {
+          src.addEventListener('click', () => {
+            if (closeFirst) closeAllSheets();
+            dst.click();
+          });
+        }
+      }
+      delegateClick('more-btn-orch', 'btn-toggle-script', true);
+      delegateClick('more-btn-rec', 'btn-seq-record', false);
+      delegateClick('more-btn-fullscreen', 'btn-fullscreen', false);
+      delegateClick('more-btn-clean', 'btn-wallpaper-mode', true);
+
+      // Tap (not drag) on the canvas closes any open sheet.
+      let tapStart = null;
+      if (viewportEl) {
+        viewportEl.addEventListener('pointerdown', (e) => {
+          tapStart = { x: e.clientX, y: e.clientY, t: Date.now() };
+        });
+        viewportEl.addEventListener('pointerup', (e) => {
+          if (!tapStart) return;
+          const moved = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+          const dt = Date.now() - tapStart.t;
+          tapStart = null;
+          if (moved < 10 && dt < 400) closeAllSheets();
+        });
+      }
+
+      // Drag a sheet's header to resize it: up expands to 85dvh, down
+      // past the threshold closes it, otherwise it snaps back to 50dvh.
+      sheets.forEach((sheet) => {
+        const header = sheet.querySelector('.panel-header');
+        if (!header) return;
+        header.addEventListener('pointerdown', (e) => {
+          if (!isNarrowLayout()) return;
+          if (e.target.closest('button, select, input, a')) return;
+          const startY = e.clientY;
+          const startH = sheet.getBoundingClientRect().height;
+          const vh = window.innerHeight;
+          let curH = startH;
+          const onMove = (ev) => {
+            curH = Math.max(vh * 0.3, Math.min(vh * 0.88, startH + (startY - ev.clientY)));
+            sheet.style.setProperty('--mobile-sheet-height', `${curH}px`);
+          };
+          const onUp = (ev) => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            if (ev.clientY - startY > 120 || curH < vh * 0.35) {
+              sheet.classList.add('collapsed');
+              sheet.style.setProperty('--mobile-sheet-height', '50dvh');
+            } else if (curH > vh * 0.67) {
+              sheet.style.setProperty('--mobile-sheet-height', '85dvh');
+            } else {
+              sheet.style.setProperty('--mobile-sheet-height', '50dvh');
+            }
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        });
+      });
+
+      // Hint pill: shows on first load, fades after the first touch,
+      // never shows again that session.
+      const HINT_SEEN_KEY = '343-mobile-hint-seen';
+      function maybeShowHint() {
+        if (!hintPill) return;
+        let seen = false;
+        try { seen = sessionStorage.getItem(HINT_SEEN_KEY) === '1'; } catch (err) { /* private mode */ }
+        hintPill.classList.toggle('hint-gone', seen || !isNarrowLayout());
+      }
+      function dismissHint() {
+        if (!hintPill || hintPill.classList.contains('hint-gone')) return;
+        hintPill.classList.add('hint-gone');
+        try { sessionStorage.setItem(HINT_SEEN_KEY, '1'); } catch (err) { /* ignore */ }
+      }
+      if (viewportEl) viewportEl.addEventListener('pointerdown', dismissHint, { once: true });
+
+      // Entering mobile: collapse all sheets, move the audio deck into
+      // More, shorten pill labels. Leaving mobile: restore the desktop
+      // collapsed state, move the deck back, restore full labels.
+      function applyMobile(on) {
+        if (on) {
+          savedCollapsed = {};
+          sheets.forEach((s) => { savedCollapsed[s.id] = s.classList.contains('collapsed'); });
+          closeAllSheets();
+          if (audioDeck && audioSlot && audioDeck.parentElement !== audioSlot) {
+            audioHome = { parent: audioDeck.parentElement, next: audioDeck.nextSibling };
+            audioSlot.appendChild(audioDeck);
+          }
+        } else {
+          if (savedCollapsed) {
+            sheets.forEach((s) => s.classList.toggle('collapsed', !!savedCollapsed[s.id]));
+            savedCollapsed = null;
+          }
+          if (audioDeck && audioHome && audioDeck.parentElement !== audioHome.parent) {
+            audioHome.parent.insertBefore(audioDeck, audioHome.next);
+            audioHome = null;
+          }
+          if (panelMore) panelMore.classList.add('collapsed');
+        }
+        syncPillLabels();
+        maybeShowHint();
+        syncTabs();
+      }
+
+      const mobileMQ = window.matchMedia('(max-width: 768px)');
+      if (typeof mobileMQ.addEventListener === 'function') {
+        mobileMQ.addEventListener('change', (e) => applyMobile(e.matches));
+      } else if (typeof mobileMQ.addListener === 'function') {
+        mobileMQ.addListener((e) => applyMobile(e.matches));
+      }
+      applyMobile(mobileMQ.matches);
+    }
+    initMobileLayout();
 
     // Populate Specimen Filmstrip
     const filmstrip = document.getElementById('filmstrip-container');
