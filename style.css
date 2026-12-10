@@ -1164,3 +1164,11 @@ select {
   min-width: 36px;
   text-align: right;
 }
+
+/* --- Mobile-only chrome: hidden on desktop, revealed inside the
+   max-width: 768px media query below. --- */
+#mobile-tab-bar,
+#mobile-hint-pill,
+#panel-more {
+  display: none;
+}
