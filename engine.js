@@ -172,6 +172,7 @@ mosh_smear 0.40
     uniform float uAudioBass;
     uniform float uAudioMid;
     uniform float uAudioTreble;
+    uniform float uBeatPulse; // 1.0 on a detected beat, decays to 0 — beat-mode outward pulse
 
     uniform vec2 uMousePos;
     uniform vec2 uMouseVel;
@@ -273,6 +274,14 @@ mosh_smear 0.40
 
     void main() {
       vec2 uv = vUv;
+
+      // Beat pulse: the image swells outward from center on each beat.
+      // uBeatPulse is 1.0 on a detected beat and decays to 0; the JS
+      // reactivity mode decides how strong it is (beat mode) or whether
+      // it exists at all (every other mode sends 0).
+      if (uBeatPulse > 0.001) {
+        uv = vec2(0.5) + (uv - vec2(0.5)) * (1.0 - uBeatPulse * 0.08);
+      }
 
       vec2 mouseDist = uv - uMousePos;
       vec2 mDistAspect = vec2(mouseDist.x * (uResolution.x / uResolution.y), mouseDist.y);
@@ -1744,6 +1753,7 @@ mosh_smear 0.40
         audioBass: gl.getUniformLocation(this.program, 'uAudioBass'),
         audioMid: gl.getUniformLocation(this.program, 'uAudioMid'),
         audioTreble: gl.getUniformLocation(this.program, 'uAudioTreble'),
+        beatPulse: gl.getUniformLocation(this.program, 'uBeatPulse'),
         mousePos: gl.getUniformLocation(this.program, 'uMousePos'),
         mouseVel: gl.getUniformLocation(this.program, 'uMouseVel'),
         mouseMode: gl.getUniformLocation(this.program, 'uMouseMode'),
@@ -1918,9 +1928,10 @@ mosh_smear 0.40
       gl.uniform1f(this.uLocations.time, elapsed * state.speed);
       gl.uniform2f(this.uLocations.resolution, this.canvas.width, this.canvas.height);
 
-      gl.uniform1f(this.uLocations.audioBass, audio.bass);
-      gl.uniform1f(this.uLocations.audioMid, audio.mid);
-      gl.uniform1f(this.uLocations.audioTreble, audio.treble);
+      gl.uniform1f(this.uLocations.audioBass, state.effBass !== undefined ? state.effBass : audio.bass);
+      gl.uniform1f(this.uLocations.audioMid, state.effMid !== undefined ? state.effMid : audio.mid);
+      gl.uniform1f(this.uLocations.audioTreble, state.effTreble !== undefined ? state.effTreble : audio.treble);
+      gl.uniform1f(this.uLocations.beatPulse, state.beatPulse || 0);
 
       gl.uniform2f(this.uLocations.mousePos, mouse.x, mouse.y);
       gl.uniform2f(this.uLocations.mouseVel, mouse.velX, mouse.velY);
@@ -1975,6 +1986,34 @@ mosh_smear 0.40
     }
   }
 
+  // --- Audio Reactivity Modes ---
+  // A mode is DATA, not a branch: a named mapping from the raw 3-band
+  // audio (bass/mid/treble, 0..1) onto what the visuals do. Adding a mode
+  // is adding one entry here — nothing else in the engine needs to change.
+  // Custom modes use the same shape: post `set { reactivityDef: {...} }`
+  // and the engine registers it at runtime under the given id, then it
+  // can be selected like any built-in.
+  //   bass/mid/treble: weight (0..1.5) on that band's raw value.
+  //   smooth: one-pole smoothing on the effective bands (0 = instant,
+  //     0.85 = heavily lagged, barely-there).
+  //   beatFx: whether a detected beat fires a random FX + glitch burst.
+  //   beatZoom: strength of the outward radial pulse on each beat.
+  const REACTIVITY_MODES = {
+    pulse:    { label: 'Pulse',    bass: 1.0,  mid: 0.6,  treble: 0.6,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0 },
+    spectrum: { label: 'Spectrum', bass: 1.0,  mid: 1.0,  treble: 1.0,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0 },
+    beat:     { label: 'Beat',     bass: 0.5,  mid: 0.4,  treble: 0.4,  smooth: 0.0,  beatFx: true,  beatZoom: 1.0 },
+    calm:     { label: 'Calm',     bass: 0.35, mid: 0.3,  treble: 0.3,  smooth: 0.85, beatFx: false, beatZoom: 0.0 },
+    off:      { label: 'Off',      bass: 0.0,  mid: 0.0,  treble: 0.0,  smooth: 0.0,  beatFx: false, beatZoom: 0.0 },
+  };
+  // Runtime-registered custom modes (via postMessage `set {reactivityDef}`).
+  // They shadow the built-ins by id.
+  const CUSTOM_REACTIVITY_MODES = {};
+  function resolveReactivityMode(id) {
+    if (typeof id !== 'string') return null;
+    const key = id.trim().toLowerCase();
+    return CUSTOM_REACTIVITY_MODES[key] || REACTIVITY_MODES[key] || null;
+  }
+
   // --- Multi-Track Director ---
   class InfinityDirector {
     constructor(library, renderer, audio, mouse) {
@@ -1996,6 +2035,12 @@ mosh_smear 0.40
       this.isAutonomous = true;
       this.autoFxOnBeat = true;
 
+      this.reactivity = 'pulse'; // reactivity mode id (see REACTIVITY_MODES)
+      this.beatPulse = 0.0;      // 1.0 on a detected beat, decays to 0
+      this.effBass = 0.0;        // mode-weighted, smoothed bands — what the
+      this.effMid = 0.0;         // renderer actually sees (raw bands stay
+      this.effTreble = 0.0;      // on the audio object for meters/beat-detect)
+
       this.transitionTimer = 0;
       this.transitionDuration = 9.0;
       this.lastTick = performance.now();
@@ -2007,6 +2052,21 @@ mosh_smear 0.40
 
       this.recorder = null;
       this.lfo = null;
+    }
+
+    // Select a reactivity mode by id (built-in or runtime-registered).
+    // Unknown ids are ignored, so a stale player setting can never break
+    // the embed. Returns the mode actually applied.
+    setReactivity(id) {
+      const mode = resolveReactivityMode(id);
+      if (!mode) return this.reactivity;
+      this.reactivity = id.trim().toLowerCase();
+      // Snap the smoothed bands to the new mode's current target so the
+      // switch doesn't smear the old mode's lag across the change.
+      this.effBass = this.audio.bass * mode.bass;
+      this.effMid = this.audio.mid * mode.mid;
+      this.effTreble = this.audio.treble * mode.treble;
+      return this.reactivity;
     }
 
     async init() {
@@ -2067,7 +2127,23 @@ mosh_smear 0.40
       const audioStatus = this.audio.update();
       this.mouse.update();
 
-      if (audioStatus.isBeat && this.autoFxOnBeat) {
+      // Reactivity mode: the raw bands become the mode-weighted, smoothed
+      // effective bands. This is the ONLY place a mode changes what the
+      // visuals see — the shader, the FX triggers and the renderer all
+      // read the effective values below.
+      const mode = resolveReactivityMode(this.reactivity) || REACTIVITY_MODES.pulse;
+      const k = 1 - mode.smooth;
+      this.effBass = this.effBass + (this.audio.bass * mode.bass - this.effBass) * k;
+      this.effMid = this.effMid + (this.audio.mid * mode.mid - this.effMid) * k;
+      this.effTreble = this.effTreble + (this.audio.treble * mode.treble - this.effTreble) * k;
+
+      // Beat pulse: charge on any detected beat, decay linearly (~0.4s).
+      // The mode scales it — beat mode swells outward, every other mode
+      // sends 0 and never pulses.
+      if (audioStatus.isBeat) this.beatPulse = 1.0;
+      if (this.beatPulse > 0) this.beatPulse = Math.max(0, this.beatPulse - dt * 2.5);
+
+      if (audioStatus.isBeat && this.autoFxOnBeat && mode.beatFx) {
         const randomFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
         this.renderer.triggerFx(randomFx);
 
@@ -2157,7 +2233,11 @@ mosh_smear 0.40
         fadeStyle: this.fadeStyle,
         fadePhase: effectiveFadePhase,
         moshAmount: effectiveMosh,
-        speed: this.speed
+        speed: this.speed,
+        effBass: this.effBass,
+        effMid: this.effMid,
+        effTreble: this.effTreble,
+        beatPulse: this.beatPulse * mode.beatZoom,
       };
 
       this.renderer.render(renderState, this.audio, this.mouse, dt);
@@ -3118,6 +3198,29 @@ mosh_smear 0.40
       if (opts.gain !== undefined || opts.sensitivity !== undefined) {
         syncAudioGain(clampEmbedNum(opts.gain !== undefined ? opts.gain : opts.sensitivity, 0.05, 2.5, 0.6));
       }
+      if (opts.reactivity !== undefined) {
+        director.setReactivity(opts.reactivity);
+      }
+      if (opts.reactivityDef !== undefined) {
+        // Runtime custom-mode registration: { id, label?, bass?, mid?,
+        // treble?, smooth?, beatFx?, beatZoom? }. Numbers are clamped to
+        // sane ranges; a bad def is ignored, never throws.
+        const def = opts.reactivityDef;
+        if (def && typeof def === 'object' && typeof def.id === 'string') {
+          const id = def.id.trim().toLowerCase();
+          if (/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id)) {
+            CUSTOM_REACTIVITY_MODES[id] = {
+              label: typeof def.label === 'string' && def.label.trim() ? def.label.trim().slice(0, 40) : id,
+              bass: clampEmbedNum(def.bass, 0, 1.5, 1.0),
+              mid: clampEmbedNum(def.mid, 0, 1.5, 0.6),
+              treble: clampEmbedNum(def.treble, 0, 1.5, 0.6),
+              smooth: clampEmbedNum(def.smooth, 0, 0.95, 0.0),
+              beatFx: def.beatFx !== false,
+              beatZoom: clampEmbedNum(def.beatZoom, 0, 1.5, 0.0),
+            };
+          }
+        }
+      }
       if (opts.mosh !== undefined) {
         director.moshAmount = clampEmbedNum(opts.mosh, 0, 1, 0.2);
         const slider = document.getElementById('param-mosh');
@@ -3168,7 +3271,6 @@ mosh_smear 0.40
       } catch (err) { /* embedder gone — visuals continue standalone */ }
     }
 
-    let vizPaused = false;
     if (isEmbed) {
       // Embed defaults: mouse off, auto-vj on. URL params override.
       setMouseMode('off');
@@ -3179,6 +3281,7 @@ mosh_smear 0.40
       };
       takeParam('gain');
       takeParam('gain', 'sensitivity'); // alias — gain wins if both given
+      takeParam('reactivity');
       takeParam('mosh');
       takeParam('speed');
       takeParam('lfo');
@@ -3216,10 +3319,13 @@ mosh_smear 0.40
           applyEmbedOptions(msg);
         } else if (msg.cmd === 'burst') {
           renderer.triggerGlitchBurst();
-        } else if (msg.cmd === 'pause') {
-          vizPaused = true;
-        } else if (msg.cmd === 'resume') {
-          vizPaused = false;
+        } else if (msg.cmd === 'pause' || msg.cmd === 'resume') {
+          // No-op by design: the embedder stops feeding audio frames on
+          // pause, and AudioEngine.update() decays the bands to zero
+          // within 1.5s, so the scene relaxes to its generative state
+          // instead of freezing mid-distortion. (A vizPaused flag used
+          // to hold the frame here; removed 2026-12-10 with the
+          // reactivity modes.)
         }
       });
     }
@@ -3230,13 +3336,6 @@ mosh_smear 0.40
       const dt = (now - lastFrameTime) * 0.001;
       lastFrameTime = now;
 
-      // Embed pause: hold the frame (sequencer, VJ and director all
-      // frozen) while the embedder hides the viz; resume picks up live.
-      if (vizPaused) {
-        requestAnimationFrame(loop);
-        return;
-      }
-
       // Update sequencer and Auto-VJ clocks
       sequencer.tick(dt);
       playlistVJ.update(dt);
@@ -3246,7 +3345,11 @@ mosh_smear 0.40
     }
     requestAnimationFrame(loop);
     if (isEmbed) {
-      postVizEvent('ready', { fx: EMBED_FX_KEYS.slice(), scenes: EMBED_SCENES.slice() });
+      postVizEvent('ready', {
+        fx: EMBED_FX_KEYS.slice(),
+        scenes: EMBED_SCENES.slice(),
+        reactivity: Object.keys(REACTIVITY_MODES).map((id) => ({ id, label: REACTIVITY_MODES[id].label })),
+      });
     }
     // Lively Wallpaper Native Property Integration
     window.livelyPropertyListener = function (name, val) {
