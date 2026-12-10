@@ -1172,3 +1172,305 @@ select {
 #panel-more {
   display: none;
 }
+
+/* ==========================================================================
+   MOBILE LAYOUT — max-width: 768px
+   Full-bleed canvas, floating top pills, bottom tab bar, panels as
+   half-height sheets (one at a time). Desktop above 768px is untouched:
+   every rule in this block lives inside the media query.
+   ========================================================================== */
+@media (max-width: 768px) {
+  html, body {
+    height: 100dvh;
+  }
+
+  #viewport,
+  #studio-shell {
+    height: 100dvh;
+  }
+
+  /* Dragging on the canvas paints instead of scrolling the page.
+     Sheets keep normal scrolling — this rule is canvas-only. */
+  #glcanvas,
+  #viewport {
+    touch-action: none;
+  }
+
+  /* The desktop floating dock tabs are replaced by the tab bar. */
+  .floating-dock-triggers {
+    display: none;
+  }
+
+  /* HUD toggle: hidden in normal mobile mode (clean view is a top
+     pill), visible only in clean view as the way back. */
+  #btn-hud-toggle {
+    display: none;
+  }
+  body.wallpaper-mode #btn-hud-toggle {
+    display: block;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    right: 12px;
+  }
+  body.wallpaper-mode #mobile-tab-bar,
+  body.wallpaper-mode #mobile-hint-pill {
+    display: none;
+  }
+
+  /* --- Top bar becomes floating pills --- */
+  #top-bar {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: none;
+    height: auto;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 0;
+    pointer-events: none;
+    gap: 8px;
+  }
+  #top-bar > * {
+    pointer-events: auto;
+  }
+
+  /* Keep only the title + play + auto-vj + clean view up top. */
+  #top-bar .status-dot,
+  #top-bar .top-mouse-box,
+  #top-bar .badge,
+  #top-bar #desktop-clock,
+  #top-bar .divider-v,
+  #top-bar #btn-seq-record,
+  #top-bar #btn-toggle-script,
+  #top-bar #btn-audio-mic,
+  #top-bar #top-param-audio-gain,
+  #top-bar #top-audio-gain-val,
+  #top-bar #btn-audio-system,
+  #top-bar #btn-toggle-left,
+  #top-bar #btn-toggle-bottom,
+  #top-bar #btn-toggle-right,
+  #top-bar #btn-fullscreen {
+    display: none;
+  }
+
+  /* Each pill carries its own dark blurred background; the gaps
+     between them are transparent so the canvas shows through. */
+  #top-bar .app-title,
+  #top-bar #btn-toggle-autovj,
+  #top-bar #btn-seq-play,
+  #top-bar #btn-wallpaper-mode {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: rgba(10, 12, 18, 0.8);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    white-space: nowrap;
+  }
+  #top-bar #btn-toggle-autovj,
+  #top-bar #btn-seq-play,
+  #top-bar #btn-wallpaper-mode {
+    min-width: 44px;
+    padding: 0 10px;
+    font-size: 16px;
+  }
+  #top-bar .app-title {
+    font-size: 12px;
+    letter-spacing: 1px;
+    margin-right: 0;
+  }
+
+  /* --- Panels become bottom sheets --- */
+  #panel-left,
+  #panel-right,
+  #panel-bottom,
+  #panel-more {
+    display: flex;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: var(--mobile-sheet-height, 50dvh);
+    min-height: 0;
+    max-height: none;
+    border: none;
+    border-top: 1px solid var(--border-subtle);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.7);
+    z-index: 30;
+    transform: translateY(0);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #panel-left.collapsed,
+  #panel-right.collapsed,
+  #panel-bottom.collapsed,
+  #panel-more.collapsed {
+    transform: translateY(calc(100% + 56px + env(safe-area-inset-bottom)));
+  }
+  #panel-left .resizer,
+  #panel-right .resizer,
+  #panel-bottom .resizer {
+    display: none;
+  }
+
+  /* Film sheet: the audio deck lives in More now, so the filmstrip
+     takes the full sheet body. */
+  #panel-bottom .bottom-body {
+    min-height: 0;
+  }
+  #panel-bottom .filmstrip-scroll {
+    min-height: 0;
+  }
+
+  /* FX sheet: 3-column tile grid, thumb-sized tiles. */
+  #panel-right .fx-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #panel-right .btn-fx-tile {
+    min-height: 44px;
+    padding: 8px 4px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Audio deck in the More sheet: full width, not the desktop 240px. */
+  #more-audio-slot .audio-transport-deck {
+    width: auto;
+    flex: 1;
+  }
+
+  /* Thumb-sized controls inside sheets. */
+  #panel-left .btn,
+  #panel-right .btn,
+  #panel-bottom .btn,
+  #panel-more .btn {
+    min-height: 44px;
+  }
+  #panel-left select,
+  #panel-right select,
+  #panel-bottom select,
+  #panel-more select {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  #panel-left input[type="range"],
+  #panel-right input[type="range"],
+  #panel-bottom input[type="range"],
+  #panel-more input[type="range"] {
+    height: 20px;
+  }
+  #panel-left input[type="range"]::-webkit-slider-thumb,
+  #panel-right input[type="range"]::-webkit-slider-thumb,
+  #panel-bottom input[type="range"]::-webkit-slider-thumb,
+  #panel-more input[type="range"]::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* --- Bottom tab bar --- */
+  #mobile-tab-bar {
+    display: flex;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(56px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background: rgba(10, 12, 18, 0.92);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border-subtle);
+    z-index: 40;
+    pointer-events: auto;
+  }
+  .mobile-tab {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    min-height: 56px;
+  }
+  .mobile-tab-icon {
+    font-size: 18px;
+    line-height: 1;
+  }
+  .mobile-tab-label {
+    font-size: 9px;
+    letter-spacing: 1.5px;
+  }
+  .mobile-tab.active {
+    color: var(--accent-cyan);
+  }
+
+  /* --- Hint pill --- */
+  #mobile-hint-pill {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    padding: 10px 16px;
+    border-radius: 999px;
+    background: rgba(10, 12, 18, 0.8);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(0, 243, 255, 0.35);
+    color: var(--accent-cyan);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    white-space: nowrap;
+    z-index: 25;
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 0.6s ease;
+  }
+  #mobile-hint-pill.hint-gone {
+    opacity: 0;
+  }
+
+  /* --- Orchestrator drawer goes full-screen, not a sheet --- */
+  .orchestrator-drawer {
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    z-index: 60;
+  }
+  .orchestrator-drawer.collapsed {
+    transform: translateY(102%);
+    opacity: 0;
+  }
+  .orch-header {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 42px;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .orch-actions {
+    flex-wrap: wrap;
+  }
+  .orch-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(38dvh, 1fr) auto;
+    overflow-y: auto;
+  }
+}
