@@ -5,12 +5,35 @@
   'use strict';
 
   // --- GLITCHÉ & MOSHE PALETTES ---
+  // ASCII palettes. glitche-70 stays first (it is the default at
+  // index 0). then the 16 gigglebitch builtins, exact ids and
+  // strings from gigglebitch-core rust palette.rs BUILTIN_PALETTES
+  // (the seed data from gigglebitch/filters/ascii.py) — full parity
+  // with gigglebitch's palette set, Dec 10 2026. then the 343-only
+  // extras, then the legacy 343 ids kept as aliases so existing
+  // DSL lines (palette=classic-10 etc.) keep working.
   const ASCII_PALETTES = [
     {
       id: 'glitche-70',
       name: 'Glitche 70-Step Ultra Ramp',
       chars: ' .\'`^",:;Il!i~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$'
     },
+    { id: 'dense', name: 'Dense ( .:-=+*#%@)', chars: ' .:-=+*#%@' },
+    { id: 'sparse', name: 'Sparse ( ..::##@@)', chars: '  ..::##@@' },
+    { id: 'brutal', name: 'Brutal ( .#)', chars: ' .#' },
+    { id: 'matrix', name: 'Matrix ( .01)', chars: ' .01' },
+    { id: 'baroque', name: 'Baroque', chars: ' .·:;!|/\\(){}[]~@' },
+    { id: 'wet_socks', name: 'Wet Socks ( ~)', chars: '  ~' },
+    { id: 'wet_socks_2', name: 'Wet Socks 2 (~~~≈≈≋Ω)', chars: '   ~~~≈≈≋Ω' },
+    { id: 'liturgical', name: 'Liturgical ( .:;coO0@)', chars: ' .:;coO0@' },
+    { id: 'meat_printer', name: 'Meat Printer ( ░▒▓█)', chars: ' ░▒▓█' },
+    { id: 'aphasia', name: 'Aphasia ( ..??!!)', chars: '  ..??!!' },
+    { id: 'low_tide', name: 'Low Tide ( ,.~≈≋@)', chars: '  ,.~≈≋@' },
+    { id: 'braille_fog', name: 'Braille Fog (⠁⠃⠇⠧⠷⠿)', chars: ' ⠁⠃⠇⠧⠷⠿' },
+    { id: 'debt', name: 'Debt ( .i1$€£)', chars: '  .i1$€£' },
+    { id: 'static_litany', name: 'Static Litany ( .:lILX#)', chars: '  .:lILX#' },
+    { id: 'moth_ball', name: 'Moth Ball ( .oO0@)', chars: '  .oO0@' },
+    { id: 'phoneme_soup', name: 'Phoneme Soup ( əɪʊæɔŋʃ)', chars: '  əɪʊæɔŋʃ' },
     {
       id: 'glitche-katakana',
       name: 'Glitche Cyber Katakana (ｦｱｳｴｵ...)',
@@ -20,11 +43,6 @@
       id: 'glitche-math',
       name: 'Glitche Math & Greek (·÷±√≈≠≡≤≥∑∏...)',
       chars: ' ·÷±√≈≠≡≤≥∑∏∫∂∇∈∉∩∪αβγδεθλμπστωΩ'
-    },
-    {
-      id: 'glitche-blocks',
-      name: 'Glitche Meat Printer Blocks (░▒▓█)',
-      chars: ' ░▒▓█▀▄▌▐'
     },
     {
       id: 'glitche-hex',
@@ -55,8 +73,23 @@
       id: 'glitche-matrix',
       name: 'Digital Matrix Binary ( .01)',
       chars: ' .01'
+    },
+    {
+      id: 'glitche-blocks',
+      name: 'Glitche Meat Printer Blocks (░▒▓█)',
+      chars: ' ░▒▓█▀▄▌▐'
     }
   ];
+
+  // gigglebitch palette reading modes (palette.rs: pick_index).
+  // 0 ramp: written order, brightness -> index (what 343 always
+  // did). 1 density: the glyph set is sorted by measured ink on the
+  // CPU side, so any alphabet orders itself; the shader math is the
+  // same as ramp. 2 second: brightness picks a band of 3, saturation
+  // picks within it. 3 bag: brightness-weighted gaussian over the
+  // whole set. stochastic is the ramp jitter (sigma 1.2) from the
+  // same pick_index.
+  const ASCII_MODE_NAMES = { ramp: 0, density: 1, second: 2, bag: 3 };
 
   // --- PRE-PACKAGED ORCHESTRATION SCENE PRESETS (DSL) ---
   const SCENE_PRESETS = {
@@ -241,6 +274,8 @@ mosh_smear 0.40
     uniform int uAsciiLayout;
     uniform float uAsciiScatter;
     uniform int uAsciiToneFocus;
+    uniform int uAsciiMode;
+    uniform int uAsciiStochastic;
     uniform float uPixelSortThresh;
     uniform int uPixelSortDir;
     uniform float uJpegBlockSize;
@@ -277,6 +312,46 @@ mosh_smear 0.40
 
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    // gigglebitch palette reading modes (palette.rs: pick_index).
+    // ramp and density share the index math — density reorders the
+    // atlas on the CPU side, so the shader only needs ramp, second
+    // and bag. stochastic is the gaussian jitter around the ramp
+    // index (sigma 1.2) from the same pick_index. the stochastic
+    // draws change 4x/second, not every frame, or they flicker.
+    float asciiCharIndex(float luma, vec3 color, vec2 cellIdx) {
+      float n = uAsciiCharCount;
+      if (n <= 1.0) return 0.0;
+      if (uAsciiMode == 2) {
+        // second: brightness picks a band of 3, saturation picks within it.
+        float centre = floor(luma * (n - 1.0) + 0.5);
+        float lo = max(centre - 1.0, 0.0);
+        float hi = min(centre + 1.0, n - 1.0);
+        float mx = max(color.r, max(color.g, color.b));
+        float mn = min(color.r, min(color.g, color.b));
+        float sat = mx > 0.0 ? (mx - mn) / mx : 0.0;
+        if (sat < 0.333) return lo;
+        if (sat > 0.666) return hi;
+        return floor((lo + hi) * 0.5);
+      }
+      if (uAsciiMode == 3) {
+        // bag: brightness-weighted gaussian over the palette, sigma
+        // 0.2 of the palette length.
+        float seed = floor(uTime * 4.0);
+        float u1 = max(hash(cellIdx + vec2(seed, 17.0)), 0.0001);
+        float u2 = hash(cellIdx + vec2(31.0, seed));
+        float z = sqrt(-2.0 * log(u1)) * cos(6.28318530718 * u2);
+        return clamp(floor(luma * (n - 1.0) + z * 0.2 * (n - 1.0) + 0.5), 0.0, n - 1.0);
+      }
+      if (uAsciiStochastic > 0) {
+        float seed = floor(uTime * 4.0);
+        float u1 = max(hash(cellIdx + vec2(seed, 17.0)), 0.0001);
+        float u2 = hash(cellIdx + vec2(31.0, seed));
+        float z = sqrt(-2.0 * log(u1)) * cos(6.28318530718 * u2);
+        return clamp(floor(luma * (n - 1.0) + z * 1.2 + 0.5), 0.0, n - 1.0);
+      }
+      return floor(luma * n);
     }
 
     float luminance(vec3 c) {
@@ -900,7 +975,7 @@ mosh_smear 0.40
           toneMask = smoothstep(0.35, 0.80, cellLuma);
         }
 
-        float charIdx = floor(cellLuma * uAsciiCharCount);
+        float charIdx = asciiCharIndex(cellLuma, cellColor, cellIndex);
         vec2 atlasUv = vec2((charIdx + cellUv.x) / uAsciiCharCount, cellUv.y);
         float glyphAlpha = texture2D(uAsciiAtlas, atlasUv).a;
 
@@ -941,7 +1016,7 @@ mosh_smear 0.40
         vec2 gCellCenterUv = clamp((gCellIndex + 0.5) / gCellCount, 0.0, 1.0);
         vec3 gCellColor = composite;
         float gLuma = clamp(luminance(gCellColor), 0.0, 0.999);
-        float gCharIdx = floor(gLuma * uAsciiCharCount);
+        float gCharIdx = asciiCharIndex(gLuma, gCellColor, gCellIndex);
         vec2 gAtlasUv = vec2((gCharIdx + gCellUv.x) / uAsciiCharCount, gCellUv.y);
         float gGlyphAlpha = texture2D(uAsciiAtlas, gAtlasUv).a;
         float gMask = step(0.02, gGlyphAlpha) * uGhostOpacity;
@@ -1004,6 +1079,56 @@ mosh_smear 0.40
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+
+    // ink coverage of one glyph, 0..1, drawn with the same font the
+    // atlas uses — so the ordering is self-consistent with the glyphs
+    // actually drawn. a scratch canvas, so measuring never disturbs
+    // the atlas canvas.
+    measureInk(ch) {
+      if (!this.scratch) {
+        this.scratch = document.createElement('canvas');
+        this.scratch.width = this.glyphWidth;
+        this.scratch.height = this.glyphHeight;
+        this.scratchCtx = this.scratch.getContext('2d');
+      }
+      const ctx = this.scratchCtx;
+      ctx.clearRect(0, 0, this.glyphWidth, this.glyphHeight);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.floor(this.glyphHeight * 0.72)}px "Consolas", "Courier New", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ch, this.glyphWidth * 0.5, this.glyphHeight * 0.5);
+      const data = ctx.getImageData(0, 0, this.glyphWidth, this.glyphHeight).data;
+      let ink = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 0) ink++;
+      return ink / (this.glyphWidth * this.glyphHeight);
+    }
+
+    // density ordering (gigglebitch palette.rs: density_order): sort
+    // a palette string by measured ink, ascending, so an alphabet
+    // orders itself. space always stays first (it means "draw
+    // nothing" and is the legitimate darkest character). duplicates
+    // collapse. zero-ink glyphs are dropped: the font cannot draw
+    // them, so keeping them would eat a slice of the brightness
+    // range with blank glyphs. cached per raw string — the measure
+    // is the same every time.
+    densityOrder(paletteChars) {
+      if (!this.densityCache) this.densityCache = new Map();
+      const cached = this.densityCache.get(paletteChars);
+      if (cached !== undefined) return cached;
+      const seen = [];
+      for (const ch of paletteChars) if (!seen.includes(ch)) seen.push(ch);
+      let ordered = '';
+      if (seen.includes(' ')) ordered += ' ';
+      const rest = seen.filter((c) => c !== ' ');
+      const scored = rest
+        .map((ch, i) => ({ ink: this.measureInk(ch), idx: i, ch }))
+        .filter((s) => s.ink > 0);
+      scored.sort((a, b) => (a.ink - b.ink) || (a.idx - b.idx));
+      for (const s of scored) ordered += s.ch;
+      this.densityCache.set(paletteChars, ordered);
+      return ordered;
     }
   }
 
@@ -1199,7 +1324,7 @@ mosh_smear 0.40
       asciiEnv.params.paletteIndex = palIdx;
       asciiEnv.params.colorMode = chosenColor;
       asciiEnv.params.cellSize = 11.0 + Math.random() * 10.0;
-      this.renderer.updateAsciiAtlas(ASCII_PALETTES[palIdx].chars);
+      this.renderer.applyAsciiPalette();
 
       // Fx pool is director.fxKeys, so the embed `fx=` option can narrow
       // the pool (auto-fx-on-beat already picks from the same list).
@@ -1428,17 +1553,32 @@ mosh_smear 0.40
 
             // Custom params
             if (fxKey === 'ascii') {
+              // palette_mode= is parsed BEFORE palette=: the mode
+              // decides how the atlas is built, so it has to be set
+              // before applyAsciiPalette runs at the end of this block.
+              if (action.includes('palette_mode=')) {
+                const modeStr = action.match(/palette_mode=(\w+)/)[1];
+                if (ASCII_MODE_NAMES[modeStr] !== undefined) env.params.mode = ASCII_MODE_NAMES[modeStr];
+              }
               if (action.includes('palette=')) {
                 const palId = action.match(/palette=([\w-]+)/)[1];
-                const foundIdx = ASCII_PALETTES.findIndex(p => p.id === palId);
-                if (foundIdx !== -1) {
-                  env.params.paletteIndex = foundIdx;
-                  this.renderer.updateAsciiAtlas(ASCII_PALETTES[foundIdx].chars);
+                if (palId === 'random') {
+                  env.params.paletteIndex = Math.floor(Math.random() * ASCII_PALETTES.length);
+                } else {
+                  const foundIdx = ASCII_PALETTES.findIndex(p => p.id === palId);
+                  if (foundIdx !== -1) env.params.paletteIndex = foundIdx;
                 }
               }
               if (action.includes('color=')) {
                 const colorStr = action.match(/color=(\w+)/)[1];
-                const colorMap = { green: 0, cyan: 1, amber: 2, white: 3, fullcolor: 4 };
+                // fixed Dec 10 2026: the old map (green:0, cyan:1,
+                // amber:2, white:3, fullcolor:4) contradicted both
+                // the shader and the UI panel — color=white rendered
+                // cyan, color=fullcolor rendered amber. the names
+                // now mean what the shader does: 0 full color,
+                // 1 shadows contour, 2 highlights bloom, 3 cyan,
+                // 4 amber, 5 green, 6 white.
+                const colorMap = { fullcolor: 0, shadows: 1, highlights: 2, cyan: 3, amber: 4, green: 5, white: 6 };
                 if (colorMap[colorStr] !== undefined) env.params.colorMode = colorMap[colorStr];
               }
               if (action.includes('cell=')) {
@@ -1478,6 +1618,14 @@ mosh_smear 0.40
                 const am = action.match(/axis=(\w+)/);
                 if (am && env.params.axis !== undefined) env.params.axis = am[1] === 'vertical' ? 1 : 0;
               }
+            }
+
+            // the atlas depends on the palette AND the mode, and the
+            // generic loop above can set mode= after the palette was
+            // parsed — so the atlas is (re)built once here, with the
+            // final values, instead of inside the palette= parse.
+            if (fxKey === 'ascii' && (action.includes('palette=') || action.includes('palette_mode=') || action.includes('mode='))) {
+              this.renderer.applyAsciiPalette();
             }
 
             env.trigger();
@@ -2091,7 +2239,7 @@ mosh_smear 0.40
         ascii: new FxEnvelope('ascii', {
           intensity: 0.95,
           decayTime: 5.0,
-          params: { cellSize: 14.0, paletteIndex: 0, colorMode: 0, layout: 1, scatter: 0.5, toneFocus: 0 }
+          params: { cellSize: 14.0, paletteIndex: 0, colorMode: 0, layout: 1, scatter: 0.5, toneFocus: 0, mode: 0, stochastic: 0 }
         }),
         vhs: new FxEnvelope('vhs', { intensity: 0.85, decayTime: 4.0 }),
         crt: new FxEnvelope('crt', { intensity: 0.7, decayTime: 5.0, params: { curvature: 1.0 } }),
@@ -2121,11 +2269,24 @@ mosh_smear 0.40
         bitplane: new FxEnvelope('bitplane', { intensity: 0.8, decayTime: 2.5, params: { plane: 4.0 } })
       };
 
-      this.updateAsciiAtlas(ASCII_PALETTES[0].chars);
+      this.applyAsciiPalette();
     }
 
     updateAsciiAtlas(paletteChars) {
       this.atlasGenerator.generate(paletteChars);
+    }
+
+    // one place that resolves palette + mode into the atlas. density
+    // mode reorders the glyph set by measured ink before the atlas
+    // is built; every other mode uses the written order. all call
+    // sites (scene change, DSL, UI, init) go through here so the
+    // atlas can never disagree with the mode.
+    applyAsciiPalette() {
+      const params = this.fx.ascii.params;
+      const pal = ASCII_PALETTES[params.paletteIndex || 0] || ASCII_PALETTES[0];
+      let chars = pal.chars;
+      if ((params.mode || 0) === 1) chars = this.atlasGenerator.densityOrder(chars);
+      this.updateAsciiAtlas(chars);
     }
 
     initShaders() {
@@ -2229,6 +2390,8 @@ mosh_smear 0.40
         asciiLayout: gl.getUniformLocation(this.program, 'uAsciiLayout'),
         asciiScatter: gl.getUniformLocation(this.program, 'uAsciiScatter'),
         asciiToneFocus: gl.getUniformLocation(this.program, 'uAsciiToneFocus'),
+        asciiMode: gl.getUniformLocation(this.program, 'uAsciiMode'),
+        asciiStochastic: gl.getUniformLocation(this.program, 'uAsciiStochastic'),
         pixelSortThresh: gl.getUniformLocation(this.program, 'uPixelSortThresh'),
         pixelSortDir: gl.getUniformLocation(this.program, 'uPixelSortDir'),
         jpegBlockSize: gl.getUniformLocation(this.program, 'uJpegBlockSize'),
@@ -2467,6 +2630,8 @@ mosh_smear 0.40
       gl.uniform1i(this.uLocations.asciiLayout, asciiParams.layout !== undefined ? asciiParams.layout : 1);
       gl.uniform1f(this.uLocations.asciiScatter, asciiParams.scatter !== undefined ? asciiParams.scatter : 0.5);
       gl.uniform1i(this.uLocations.asciiToneFocus, asciiParams.toneFocus || 0);
+      gl.uniform1i(this.uLocations.asciiMode, asciiParams.mode || 0);
+      gl.uniform1i(this.uLocations.asciiStochastic, asciiParams.stochastic ? 1 : 0);
 
       const sortParams = this.fx.pixelsort.params;
       gl.uniform1f(this.uLocations.pixelSortThresh, sortParams.thresh !== undefined ? sortParams.thresh : 0.55);
@@ -3129,6 +3294,19 @@ mosh_smear 0.40
               ${paletteOptions}
             </select>
           </div>
+          <div class="card-row">
+            <label>MODE</label>
+            <select id="opt-ascii-mode" title="Palette reading mode (gigglebitch)">
+              <option value="0" ${(!env.params.mode || env.params.mode === 0) ? 'selected' : ''}>Ramp (written order)</option>
+              <option value="1" ${env.params.mode === 1 ? 'selected' : ''}>Density (sorted by ink)</option>
+              <option value="2" ${env.params.mode === 2 ? 'selected' : ''}>Second (band + saturation)</option>
+              <option value="3" ${env.params.mode === 3 ? 'selected' : ''}>Bag (brightness odds)</option>
+            </select>
+          </div>
+          <div class="card-row">
+            <label>STOCHASTIC</label>
+            <input type="checkbox" id="opt-ascii-stochastic" ${env.params.stochastic ? 'checked' : ''} title="Gaussian jitter around the ramp index" />
+          </div>
           <div class="card-fader">
             <label>CELL SIZE</label>
             <input type="range" id="opt-ascii-cell" min="8" max="28" step="2" value="${env.params.cellSize || 14}" />
@@ -3202,8 +3380,16 @@ mosh_smear 0.40
         document.getElementById('opt-ascii-palette').addEventListener('change', (e) => {
           const palIdx = parseInt(e.target.value, 10);
           env.params.paletteIndex = palIdx;
-          renderer.updateAsciiAtlas(ASCII_PALETTES[palIdx].chars);
+          renderer.applyAsciiPalette();
           recorder.logEvent('fx.ascii', `set_palette=${ASCII_PALETTES[palIdx].id}`);
+        });
+        document.getElementById('opt-ascii-mode').addEventListener('change', (e) => {
+          env.params.mode = parseInt(e.target.value, 10);
+          renderer.applyAsciiPalette();
+          recorder.logEvent('fx.ascii', `set_palette_mode=${e.target.value}`);
+        });
+        document.getElementById('opt-ascii-stochastic').addEventListener('change', (e) => {
+          env.params.stochastic = e.target.checked ? 1 : 0;
         });
         document.getElementById('opt-ascii-color').addEventListener('change', (e) => {
           env.params.colorMode = parseInt(e.target.value, 10);
