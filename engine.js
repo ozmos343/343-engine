@@ -1567,6 +1567,7 @@ mosh_smear 0.40
       this.prevBass = 0.0;
       this.bassHistory = [];
       this.beatArmed = true;
+      this.beatPeak = 0;
       this.isBeat = false;
       this.beatCooldown = 0.0;
 
@@ -1768,7 +1769,11 @@ mosh_smear 0.40
         ? this.bassHistory[this.bassHistory.length - 2] : 0;
       // a kick is a fast RISE, not just a high level: the rise clause
       // catches onsets even when the section average is already high.
-      const rising = this.bass - prevBass > 0.15;
+      // the rise has to be small enough to catch a kick on a dense
+      // track, where smoothing spreads the spike over two frames (a
+      // real kick reads as ~0.11/frame, not 0.3) — 0.08 catches it
+      // while a flat section's frame-to-frame noise stays well under it.
+      const rising = this.bass - prevBass > 0.08;
       const now = performance.now();
       // floor 0.25, not 0.45: bass is capped by the gain (0.6 default),
       // so the old floor needed the first 8 bins at 75%+ of full scale
@@ -1783,8 +1788,20 @@ mosh_smear 0.40
         this.isBeat = true;
         this.beatCooldown = now;
         this.beatArmed = false;
-      } else if (this.bass < avgBass * 1.2) {
-        this.beatArmed = true;
+        this.beatPeak = this.bass;
+      } else {
+        if (this.bass > this.beatPeak) this.beatPeak = this.bass;
+        // re-arm once the bass has fallen clearly off its post-beat
+        // peak (the gap after a kick), or near silence. a RATIO drop
+        // fails here: smoothing compresses a dense track's dynamic
+        // range (kick 0.39 vs gap 0.28), so 0.6x the peak is below
+        // the floor and it never re-arms. an absolute drop of 0.1
+        // catches the gap on any track with real kick dynamics, and
+        // a sustained step never drops at all, so it stays quiet.
+        if (!this.beatArmed && (this.bass < this.beatPeak - 0.1 || this.bass < 0.2)) {
+          this.beatArmed = true;
+          this.beatPeak = 0;
+        }
       }
 
       return { isBeat: this.isBeat, bass: this.bass, mid: this.mid, treble: this.treble };
