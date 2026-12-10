@@ -2434,12 +2434,15 @@ mosh_smear 0.40
   //     0.85 = heavily lagged, barely-there).
   //   beatFx: whether a detected beat fires a random FX + glitch burst.
   //   beatZoom: strength of the outward radial pulse on each beat.
+  //   genDamp: how much the mode tames the generative layer (0 = full
+  //     chaos, 0.7 = eased mosh + slower scene changes). Calm damps;
+  //     off does not — generative-only is its definition.
   const REACTIVITY_MODES = {
-    pulse:    { label: 'Pulse',    bass: 1.0,  mid: 0.6,  treble: 0.6,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0 },
-    spectrum: { label: 'Spectrum', bass: 1.0,  mid: 1.0,  treble: 1.0,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0 },
-    beat:     { label: 'Beat',     bass: 0.5,  mid: 0.4,  treble: 0.4,  smooth: 0.0,  beatFx: true,  beatZoom: 1.0 },
-    calm:     { label: 'Calm',     bass: 0.35, mid: 0.3,  treble: 0.3,  smooth: 0.85, beatFx: false, beatZoom: 0.0 },
-    off:      { label: 'Off',      bass: 0.0,  mid: 0.0,  treble: 0.0,  smooth: 0.0,  beatFx: false, beatZoom: 0.0 },
+    pulse:    { label: 'Pulse',    bass: 1.0,  mid: 0.6,  treble: 0.6,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0, genDamp: 0.0 },
+    spectrum: { label: 'Spectrum', bass: 1.0,  mid: 1.0,  treble: 1.0,  smooth: 0.0,  beatFx: true,  beatZoom: 0.0, genDamp: 0.0 },
+    beat:     { label: 'Beat',     bass: 0.5,  mid: 0.4,  treble: 0.4,  smooth: 0.0,  beatFx: true,  beatZoom: 1.0, genDamp: 0.0 },
+    calm:     { label: 'Calm',     bass: 0.35, mid: 0.3,  treble: 0.3,  smooth: 0.85, beatFx: false, beatZoom: 0.0, genDamp: 0.7 },
+    off:      { label: 'Off',      bass: 0.0,  mid: 0.0,  treble: 0.0,  smooth: 0.0,  beatFx: false, beatZoom: 0.0, genDamp: 0.0 },
   };
   // Runtime-registered custom modes (via postMessage `set {reactivityDef}`).
   // They shadow the built-ins by id.
@@ -2473,6 +2476,10 @@ mosh_smear 0.40
 
       this.reactivity = 'pulse'; // reactivity mode id (see REACTIVITY_MODES)
       this.beatPulse = 0.0;      // 1.0 on a detected beat, decays to 0
+      this.silenceDamp = 0.0;    // eases toward 0.7 when no audio frames
+                                 // arrive for >1.5s (paused / ended) — the
+                                 // generative layer settles instead of
+                                 // staying at full chaos
       this.effBass = 0.0;        // mode-weighted, smoothed bands — what the
       this.effMid = 0.0;         // renderer actually sees (raw bands stay
       this.effTreble = 0.0;      // on the audio object for meters/beat-detect)
@@ -2586,6 +2593,19 @@ mosh_smear 0.40
       if (audioStatus.isBeat) this.beatPulse = 1.0;
       if (this.beatPulse > 0) this.beatPulse = Math.max(0, this.beatPulse - dt * 2.5);
 
+      // Generative damp: calm mode tames the generative layer, and so
+      // does silence — when no audio frames have arrived for >1.5s
+      // (paused, track ended, tab hidden) the scene eases down instead
+      // of staying at full chaos. The damp ramps smoothly (~0.5s) so
+      // the settle is visible rather than a snap. Off stays undamped:
+      // generative-only is its definition. Same 1.5s condition as the
+      // audio decay in AudioEngine.update().
+      const silent = this.audio.mode === 'external' &&
+        (!this.audio.externalArray || now - this.audio.externalLastFeed > 1500);
+      const targetDamp = silent ? 0.7 : 0;
+      this.silenceDamp += (targetDamp - this.silenceDamp) * Math.min(1, dt * 2);
+      const damp = Math.max(mode.genDamp || 0, this.silenceDamp);
+
       if (audioStatus.isBeat && this.autoFxOnBeat && mode.beatFx) {
         const randomFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
         this.renderer.triggerFx(randomFx);
@@ -2628,7 +2648,9 @@ mosh_smear 0.40
       this.fadePhase = (Math.sin(now * 0.0008 * this.speed) + 1.0) * 0.5;
 
       if (this.isAutonomous) {
-        this.transitionTimer += dt * this.speed;
+        // The damp slows scene changes along with the rest of the
+        // generative layer — at full damp, a 9s cycle becomes ~14s.
+        this.transitionTimer += dt * this.speed * (1 - damp * 0.5);
         if (this.transitionTimer >= this.transitionDuration) {
           this.transitionTimer = 0;
           const targetStem = Math.floor(Math.random() * 3);
@@ -2670,6 +2692,11 @@ mosh_smear 0.40
           }
         }
       }
+
+      // The damp eases the feedback smear down with the rest of the
+      // scene — at damp 0.7 the mosh is cut to under half, with a 0.05
+      // floor so the image never goes fully dead.
+      effectiveMosh = Math.max(0.05, effectiveMosh * (1 - damp * 0.75));
 
       const renderState = {
         vols: this.getEffectiveVolumes(),
@@ -3646,7 +3673,7 @@ mosh_smear 0.40
       }
       if (opts.reactivityDef !== undefined) {
         // Runtime custom-mode registration: { id, label?, bass?, mid?,
-        // treble?, smooth?, beatFx?, beatZoom? }. Numbers are clamped to
+        // treble?, smooth?, beatFx?, beatZoom?, genDamp? }. Numbers are clamped to
         // sane ranges; a bad def is ignored, never throws.
         const def = opts.reactivityDef;
         if (def && typeof def === 'object' && typeof def.id === 'string') {
@@ -3660,6 +3687,7 @@ mosh_smear 0.40
               smooth: clampEmbedNum(def.smooth, 0, 0.95, 0.0),
               beatFx: def.beatFx !== false,
               beatZoom: clampEmbedNum(def.beatZoom, 0, 1.5, 0.0),
+              genDamp: clampEmbedNum(def.genDamp, 0, 1, 0.0),
             };
           }
         }
