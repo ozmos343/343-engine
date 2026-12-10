@@ -2139,6 +2139,14 @@ mosh_smear 0.40
     const playlistVJ = new PlaylistVJEngine(sequencer, director, renderer, library);
     sequencer.playlistVJ = playlistVJ;
 
+    // Embed mode (la.playa visualizer): chrome-less, option-driven, audio
+    // fed by the embedder over postMessage. `embed=1` in the URL, or the
+    // embed-mode body class (embed.html sets it, so /embed/ is always
+    // embed mode). Options are parsed once here and applied late in
+    // bootstrap (after the sequencer wiring) so every control exists.
+    const urlParams = new URLSearchParams(window.location.search);
+    const isEmbed = urlParams.get('embed') === '1' || document.body.classList.contains('embed-mode');
+
     function onResize() {
       renderer.resize(window.innerWidth, window.innerHeight);
     }
@@ -2239,9 +2247,10 @@ mosh_smear 0.40
     if (btnWallpaperMode) btnWallpaperMode.addEventListener('click', toggleWallpaperMode);
     if (btnHudToggle) btnHudToggle.addEventListener('click', toggleWallpaperMode);
 
-    // Double-click wallpaper canvas to toggle controls
+    // Double-click wallpaper canvas to toggle controls (studio only —
+    // the embed has no chrome to reveal, so the toggle is disabled).
     const viewportEl = document.getElementById('viewport');
-    if (viewportEl) {
+    if (viewportEl && !isEmbed) {
       viewportEl.addEventListener('dblclick', (e) => {
         if (e.target.id === 'glcanvas' || e.target.id === 'viewport' || document.body.classList.contains('wallpaper-mode')) {
           toggleWallpaperMode();
@@ -2250,14 +2259,17 @@ mosh_smear 0.40
     }
 
     // Auto-engage wallpaper mode if requested via URL query param
-    const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('mode') === 'wallpaper' || urlParams.has('wallpaper')) {
+    // (studio only — the embed hides its chrome with CSS instead).
+    if (!isEmbed && (urlParams.get('mode') === 'wallpaper' || urlParams.has('wallpaper'))) {
       toggleWallpaperMode();
       if (urlParams.get('keepbar') === '1' || urlParams.has('keepbar') || !urlParams.has('hidebar')) {
         document.body.classList.add('keep-topbar');
       }
     }
-    if (urlParams.has('autovj') || urlParams.has('wallpaper') || urlParams.get('mode') === 'wallpaper') {
+    // Studio default: ?autovj / ?wallpaper engages generative mode. The
+    // embed owns its own mode selection (autovj defaults ON there), so
+    // this block is skipped in embed mode — autovj=0 must mean OFF.
+    if (!isEmbed && (urlParams.has('autovj') || urlParams.has('wallpaper') || urlParams.get('mode') === 'wallpaper')) {
       if (playlistVJ) {
         playlistVJ.setMode('generative');
       }
@@ -2989,6 +3001,10 @@ mosh_smear 0.40
     };
 
     window.addEventListener('keydown', (e) => {
+      // Embed mode: the iframe takes no keyboard shortcuts (space would
+      // fire mosh bursts, H would toggle wallpaper chrome that isn't there).
+      if (isEmbed) return;
+
       // Don't intercept typing if editing the script in textarea!
       if (document.activeElement === dslEditor) return;
 
@@ -3021,11 +3037,141 @@ mosh_smear 0.40
       }
     });
 
+    // --- Embed mode: options + postMessage channel (la.playa visualizer) ---
+    // URL params (bookmarkable) and the postMessage `set` command share
+    // one applier, so the two channels can never drift apart. Every key
+    // is validated/clamped; unknown keys are ignored.
+    const EMBED_FX_KEYS = ['chroma', 'scanlines', 'jpeg', 'dither', 'pixelsort', 'ascii', 'vhs', 'crt', 'bitcrush', 'slitscan'];
+    const EMBED_SCENES = ['cyberpunk', 'vhs_ghost', 'glitchstorm', 'canibus_flow'];
+    const EMBED_MOUSE_MODES = ['smear', 'xray', 'ripple', 'off', 'brush-ascii', 'brush-chroma', 'brush-scanlines', 'brush-jpeg', 'brush-dither', 'brush-pixelsort', 'brush-vhs', 'brush-crt', 'brush-bitcrush', 'brush-slitscan'];
+    const clampEmbedNum = (v, lo, hi, fallback) => {
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+    };
+    const embedFlagOn = (v) => v !== '0' && v !== 'false' && v !== false;
+
+    function applyEmbedOptions(opts) {
+      if (!opts || typeof opts !== 'object') return;
+      if (opts.gain !== undefined || opts.sensitivity !== undefined) {
+        syncAudioGain(clampEmbedNum(opts.gain !== undefined ? opts.gain : opts.sensitivity, 0.05, 2.5, 0.6));
+      }
+      if (opts.mosh !== undefined) {
+        director.moshAmount = clampEmbedNum(opts.mosh, 0, 1, 0.2);
+        const slider = document.getElementById('param-mosh');
+        const valSpan = document.getElementById('param-mosh-val');
+        if (slider) slider.value = director.moshAmount;
+        if (valSpan) valSpan.textContent = `${Math.round(director.moshAmount * 100)}%`;
+      }
+      if (opts.speed !== undefined) {
+        director.speed = clampEmbedNum(opts.speed, 0.1, 3, 1.0);
+      }
+      if (opts.lfo !== undefined) {
+        const on = embedFlagOn(opts.lfo);
+        lfo.enabled = on;
+        const chk = document.getElementById('check-lfo');
+        if (chk) chk.checked = on;
+      }
+      if (opts.mouse !== undefined) {
+        setMouseMode(EMBED_MOUSE_MODES.includes(opts.mouse) ? opts.mouse : 'off');
+      }
+      if (opts.fx !== undefined) {
+        const raw = String(opts.fx).trim().toLowerCase();
+        if (raw === 'all') {
+          director.fxKeys = EMBED_FX_KEYS.slice();
+        } else {
+          const wanted = raw.split(',').map(s => s.trim()).filter(k => EMBED_FX_KEYS.includes(k));
+          if (wanted.length) director.fxKeys = wanted;
+        }
+      }
+      if (opts.scene !== undefined && EMBED_SCENES.includes(opts.scene)) {
+        const presetKey = opts.scene;
+        dslEditor.value = SCENE_PRESETS[presetKey];
+        updateLineNumbers();
+        sequencer.parseDSL(dslEditor.value);
+        sequencer.reset();
+        sequencer.play();
+      }
+      // Mode last: a scene load above is moot once generative composes.
+      if (opts.vjmode !== undefined && ['loop', 'playlist', 'generative'].includes(opts.vjmode)) {
+        playlistVJ.setMode(opts.vjmode);
+      } else if (opts.autovj !== undefined) {
+        playlistVJ.setMode(embedFlagOn(opts.autovj) ? 'generative' : 'loop');
+      }
+    }
+
+    function postVizEvent(event, extra) {
+      try {
+        window.parent.postMessage(Object.assign({ type: '343-viz', event }, extra || {}), '*');
+      } catch (err) { /* embedder gone — visuals continue standalone */ }
+    }
+
+    let vizPaused = false;
+    if (isEmbed) {
+      // Embed defaults: mouse off, auto-vj on. URL params override.
+      setMouseMode('off');
+      const urlOpts = {};
+      const takeParam = (key, name) => {
+        const v = urlParams.get(name || key);
+        if (v !== null && urlOpts[key] === undefined) urlOpts[key] = v;
+      };
+      takeParam('gain');
+      takeParam('gain', 'sensitivity'); // alias — gain wins if both given
+      takeParam('mosh');
+      takeParam('speed');
+      takeParam('lfo');
+      takeParam('mouse');
+      takeParam('fx');
+      takeParam('scene');
+      takeParam('vjmode');
+      takeParam('autovj');
+      applyEmbedOptions(urlOpts);
+      if (urlOpts.vjmode === undefined && urlOpts.autovj === undefined) {
+        playlistVJ.setMode('generative');
+      }
+      if (urlParams.get('images') && urlParams.get('images') !== '343') {
+        console.warn('[Embed] images=' + urlParams.get('images') + ' is not supported in v1; using the bundled manifest.');
+      }
+
+      // Embedder → iframe channel. Origin-checked: la.playa runs on
+      // tunes.casuconsulto.click (production) or *.vercel.app (previews);
+      // same-origin messages are allowed too. Anything else is ignored.
+      window.addEventListener('message', (event) => {
+        const origin = event.origin || '';
+        const okOrigin = origin === window.location.origin
+          || origin.endsWith('.casuconsulto.click')
+          || origin.endsWith('.vercel.app');
+        if (!okOrigin) return;
+        const msg = event.data;
+        if (!msg || msg.type !== '343-viz') return;
+        if (msg.cmd === 'audio') {
+          let bins = null;
+          if (msg.data instanceof ArrayBuffer) bins = new Uint8Array(msg.data);
+          else if (Array.isArray(msg.data)) bins = Uint8Array.from(msg.data);
+          if (bins) audio.feedExternal(bins);
+        } else if (msg.cmd === 'set') {
+          applyEmbedOptions(msg);
+        } else if (msg.cmd === 'burst') {
+          renderer.triggerGlitchBurst();
+        } else if (msg.cmd === 'pause') {
+          vizPaused = true;
+        } else if (msg.cmd === 'resume') {
+          vizPaused = false;
+        }
+      });
+    }
+
     let lastFrameTime = performance.now();
     function loop() {
       const now = performance.now();
       const dt = (now - lastFrameTime) * 0.001;
       lastFrameTime = now;
+
+      // Embed pause: hold the frame (sequencer, VJ and director all
+      // frozen) while the embedder hides the viz; resume picks up live.
+      if (vizPaused) {
+        requestAnimationFrame(loop);
+        return;
+      }
 
       // Update sequencer and Auto-VJ clocks
       sequencer.tick(dt);
@@ -3035,6 +3181,9 @@ mosh_smear 0.40
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
+    if (isEmbed) {
+      postVizEvent('ready', { fx: EMBED_FX_KEYS.slice(), scenes: EMBED_SCENES.slice() });
+    }
     // Lively Wallpaper Native Property Integration
     window.livelyPropertyListener = function (name, val) {
       if (name === 'moshAmount') {
@@ -3064,5 +3213,19 @@ mosh_smear 0.40
     };
   }
 
-  window.addEventListener('DOMContentLoaded', bootstrap);
+  // In embed mode a failed boot is reported to the embedder so it can
+  // fall back (hide the viz layer); in studio mode the failure surfaces
+  // exactly as before (unhandled rejection).
+  window.addEventListener('DOMContentLoaded', () => {
+    bootstrap().catch((err) => {
+      if (new URLSearchParams(window.location.search).get('embed') === '1'
+        || document.body.classList.contains('embed-mode')) {
+        try {
+          window.parent.postMessage({ type: '343-viz', event: 'error', message: String((err && err.message) || err) }, '*');
+        } catch (e) { /* no embedder */ }
+      } else {
+        throw err;
+      }
+    });
+  });
 })();
