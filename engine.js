@@ -1568,6 +1568,9 @@ mosh_smear 0.40
       this.bassHistory = [];
       this.beatArmed = true;
       this.beatPeak = 0;
+      this.midHistory = [];
+      this.snareArmed = true;
+      this.snarePeak = 0;
       this.isBeat = false;
       this.beatCooldown = 0.0;
 
@@ -1763,17 +1766,29 @@ mosh_smear 0.40
       // jump still beats the lagging average and fires. that is why
       // oz saw pulses on volume changes and not on kicks.
       if (this.bassHistory.length > 90) this.bassHistory.shift();
+      this.midHistory.push(this.mid);
+      if (this.midHistory.length > 90) this.midHistory.shift();
 
       const avgBass = this.bassHistory.reduce((a, b) => a + b, 0) / this.bassHistory.length;
       const prevBass = this.bassHistory.length > 1
         ? this.bassHistory[this.bassHistory.length - 2] : 0;
+      const avgMid = this.midHistory.reduce((a, b) => a + b, 0) / this.midHistory.length;
+      const prevMid = this.midHistory.length > 1
+        ? this.midHistory[this.midHistory.length - 2] : 0;
+      // the average is only a section level once the history has
+      // warmed up (~1s). before that the first kick of a song would
+      // fail every ratio gate against an average made of itself.
+      const avgReady = this.bassHistory.length >= 30;
       // a kick is a fast RISE, not just a high level: the rise clause
       // catches onsets even when the section average is already high.
       // the rise has to be small enough to catch a kick on a dense
       // track, where smoothing spreads the spike over two frames (a
       // real kick reads as ~0.11/frame, not 0.3) — 0.08 catches it
       // while a flat section's frame-to-frame noise stays well under it.
-      const rising = this.bass - prevBass > 0.08;
+      // but a bare rise fires on every bass note, so once the average
+      // is warm the rise path also has to stand 1.2x above it — a kick
+      // does, a bass note in an already-loud section does not.
+      const kickRising = this.bass - prevBass > 0.08 && (!avgReady || this.bass > avgBass * 1.2);
       const now = performance.now();
       // floor 0.25, not 0.45: bass is capped by the gain (0.6 default),
       // so the old floor needed the first 8 bins at 75%+ of full scale
@@ -1783,12 +1798,20 @@ mosh_smear 0.40
       // through the trigger from below (armed), so a sustained louder
       // section fires once at the step and then stays quiet instead
       // of re-firing every cooldown while the long average catches up.
-      const above = (this.bass > avgBass * 1.5 || rising) && this.bass > 0.25;
-      if (above && this.beatArmed && now - this.beatCooldown > 320) {
+      const kickAbove = (this.bass > avgBass * 1.5 || kickRising) && this.bass > 0.25;
+      // a snare is the same shape one band up: a fast rise in the mid
+      // band (bins 8-47, where the crack lives), with its own armed
+      // edge and peak, and the same shared cooldown, so a kick and a
+      // snare landing together fire once, not twice.
+      const snareRising = this.mid - prevMid > 0.1 && (!avgReady || this.mid > avgMid * 1.2);
+      const snareAbove = (this.mid > avgMid * 1.5 || snareRising) && this.mid > 0.2;
+      const kickHit = kickAbove && this.beatArmed;
+      const snareHit = snareAbove && this.snareArmed;
+      if ((kickHit || snareHit) && now - this.beatCooldown > 320) {
         this.isBeat = true;
         this.beatCooldown = now;
-        this.beatArmed = false;
-        this.beatPeak = this.bass;
+        if (kickHit) { this.beatArmed = false; this.beatPeak = this.bass; }
+        if (snareHit) { this.snareArmed = false; this.snarePeak = this.mid; }
       } else {
         if (this.bass > this.beatPeak) this.beatPeak = this.bass;
         // re-arm once the bass has fallen clearly off its post-beat
@@ -1801,6 +1824,11 @@ mosh_smear 0.40
         if (!this.beatArmed && (this.bass < this.beatPeak - 0.1 || this.bass < 0.2)) {
           this.beatArmed = true;
           this.beatPeak = 0;
+        }
+        if (this.mid > this.snarePeak) this.snarePeak = this.mid;
+        if (!this.snareArmed && (this.mid < this.snarePeak - 0.1 || this.mid < 0.2)) {
+          this.snareArmed = true;
+          this.snarePeak = 0;
         }
       }
 
