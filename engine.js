@@ -1566,6 +1566,7 @@ mosh_smear 0.40
 
       this.prevBass = 0.0;
       this.bassHistory = [];
+      this.beatArmed = true;
       this.isBeat = false;
       this.beatCooldown = 0.0;
 
@@ -1702,7 +1703,8 @@ mosh_smear 0.40
 
     update() {
       if (this.mode === 'lively') {
-        return { isBeat: this.bass > 0.75, bass: this.bass, mid: this.mid, treble: this.treble };
+        // 0.5, not 0.75: bass is capped by the gain (0.6 default).
+        return { isBeat: this.bass > 0.5, bass: this.bass, mid: this.mid, treble: this.treble };
       }
 
       // Pick the bin source: the embedder's posted frames ('external') or
@@ -1753,14 +1755,36 @@ mosh_smear 0.40
 
       this.isBeat = false;
       this.bassHistory.push(this.bass);
-      if (this.bassHistory.length > 30) this.bassHistory.shift();
+      // 90 frames (~3s at 30fps), not 30: the average has to track the
+      // section level, not the last second. with a 1s window a
+      // kick-heavy section pulls the average up to the kick level, so
+      // kicks stop contrasting and never register — while a volume
+      // jump still beats the lagging average and fires. that is why
+      // oz saw pulses on volume changes and not on kicks.
+      if (this.bassHistory.length > 90) this.bassHistory.shift();
 
       const avgBass = this.bassHistory.reduce((a, b) => a + b, 0) / this.bassHistory.length;
+      const prevBass = this.bassHistory.length > 1
+        ? this.bassHistory[this.bassHistory.length - 2] : 0;
+      // a kick is a fast RISE, not just a high level: the rise clause
+      // catches onsets even when the section average is already high.
+      const rising = this.bass - prevBass > 0.15;
       const now = performance.now();
-      // Musical beat detection: require solid contrast against moving average
-      if (this.bass > avgBass * 1.5 && this.bass > 0.45 && now - this.beatCooldown > 320) {
+      // floor 0.25, not 0.45: bass is capped by the gain (0.6 default),
+      // so the old floor needed the first 8 bins at 75%+ of full scale
+      // — a normal kick never got there. 0.25 is a solid kick at
+      // default gain; the noise gate still keeps quiet passages out.
+      // a beat is an EDGE, not a level: the bass has to cross up
+      // through the trigger from below (armed), so a sustained louder
+      // section fires once at the step and then stays quiet instead
+      // of re-firing every cooldown while the long average catches up.
+      const above = (this.bass > avgBass * 1.5 || rising) && this.bass > 0.25;
+      if (above && this.beatArmed && now - this.beatCooldown > 320) {
         this.isBeat = true;
         this.beatCooldown = now;
+        this.beatArmed = false;
+      } else if (this.bass < avgBass * 1.2) {
+        this.beatArmed = true;
       }
 
       return { isBeat: this.isBeat, bass: this.bass, mid: this.mid, treble: this.treble };
@@ -2610,13 +2634,27 @@ mosh_smear 0.40
         const randomFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
         this.renderer.triggerFx(randomFx);
 
+        // strong beat: layer a second, different effect on top. the
+        // renderer applies every active envelope, so the two stack
+        // instead of replacing each other — during a busy section
+        // several fx overlap at different decay stages.
+        if (this.audio.bass > 0.5 && this.fxKeys.length > 1) {
+          let secondFx = randomFx;
+          while (secondFx === randomFx) {
+            secondFx = this.fxKeys[Math.floor(Math.random() * this.fxKeys.length)];
+          }
+          this.renderer.triggerFx(secondFx);
+        }
+
         const btn = document.querySelector(`.btn-fx-tile[data-fx="${randomFx}"]`);
         if (btn) {
           btn.classList.add('active');
           setTimeout(() => btn.classList.remove('active'), 250);
         }
 
-        if (this.audio.bass > 0.8) {
+        // 0.5, not 0.8: bass is capped by the gain (0.6 default), so
+        // 0.8 could never fire at default sensitivity.
+        if (this.audio.bass > 0.5) {
           this.renderer.triggerGlitchBurst();
         }
       }
