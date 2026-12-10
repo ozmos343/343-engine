@@ -513,6 +513,61 @@ fade_style perlin | macroblock | blend_if | slitscan
       <button class="dock-tab-btn" id="dock-btn-right" title="Show Glitch FX ]">GLITCH FX ▶</button>
     </div>
 
+    <!-- MORE SHEET (mobile only): overflow controls. The audio transport
+         deck is moved here by JS on narrow screens; the buttons below
+         delegate to the existing top-bar controls by clicking them. -->
+    <section id="panel-more" class="dock-panel" aria-label="More controls">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <span class="panel-icon">⋯</span>
+          <h2>MORE</h2>
+        </div>
+        <button class="btn-collapse" id="btn-collapse-more" title="Close">▼</button>
+      </div>
+      <div class="panel-content scrollable">
+        <div class="channel-card" id="more-audio-card">
+          <div class="card-header">
+            <span class="stem-badge">AUDIO</span>
+            <span class="stem-role">MIC / SYSTEM / GAIN</span>
+          </div>
+          <div id="more-audio-slot"><!-- .audio-transport-deck moves here on mobile --></div>
+        </div>
+        <div class="channel-card">
+          <div class="card-header">
+            <span class="stem-badge">SCRIPT</span>
+            <span class="stem-role">ORCHESTRATOR</span>
+          </div>
+          <div class="btn-stack">
+            <button id="more-btn-orch" class="btn btn-xs btn-accent">📜 OPEN ORCHESTRATOR</button>
+            <button id="more-btn-rec" class="btn btn-xs btn-rec">⏺ REC</button>
+          </div>
+        </div>
+        <div class="channel-card">
+          <div class="card-header">
+            <span class="stem-badge">VIEW</span>
+            <span class="stem-role">DISPLAY</span>
+          </div>
+          <div class="btn-stack">
+            <button id="more-btn-fullscreen" class="btn btn-xs">[ F ] FULLSCREEN</button>
+            <button id="more-btn-clean" class="btn btn-xs btn-accent">[ H ] CLEAN VIEW</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MOBILE TAB BAR (mobile only): opens the panels as sheets, one
+         at a time. Hidden on desktop. -->
+    <nav id="mobile-tab-bar" aria-label="Studio panels">
+      <button class="mobile-tab" id="mobile-tab-stems" data-panel="panel-left" aria-pressed="false"><span class="mobile-tab-icon">🎚</span><span class="mobile-tab-label">STEMS</span></button>
+      <button class="mobile-tab" id="mobile-tab-fx" data-panel="panel-right" aria-pressed="false"><span class="mobile-tab-icon">⚡</span><span class="mobile-tab-label">FX</span></button>
+      <button class="mobile-tab" id="mobile-tab-film" data-panel="panel-bottom" aria-pressed="false"><span class="mobile-tab-icon">🎞</span><span class="mobile-tab-label">FILM</span></button>
+      <button class="mobile-tab" id="mobile-tab-more" data-panel="panel-more" aria-pressed="false"><span class="mobile-tab-icon">⋯</span><span class="mobile-tab-label">MORE</span></button>
+    </nav>
+
+    <!-- MOBILE HINT PILL (mobile only): first-load affordance, fades
+         after the first touch. Hidden on desktop. -->
+    <div id="mobile-hint-pill" role="status">drag to smear · tap fx to fire</div>
+
   </div>
 
   <script src="engine.js"></script>
