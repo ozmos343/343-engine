@@ -13,6 +13,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!-- /embed/ is a rewrite to /embed.html, so without this the page's
+       relative refs (style.css, engine.js, manifest.json, images/...)
+       resolve under /embed/ and 404 — the embed shipped as a static
+       black page with no CSS, no JS, no images. the base tag makes
+       them all resolve from the site root. -->
+  <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>343·Eternity Engine // embed</title>
   <meta name="description" content="Infinity datamosh studio and sequencer — mix three image stems, paint glitch brushes, and orchestrate it all with a DSL sequencer.">
