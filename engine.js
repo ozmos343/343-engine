@@ -3727,6 +3727,39 @@ mosh_smear 0.40
       topParamAudioGain.addEventListener('input', (e) => syncAudioGain(e.target.value));
     }
 
+    // Reactivity mode picker (bottom panel, next to the gain slider):
+    // the engine's own input for how the audio drives the visuals, so
+    // the mode can be changed on the 343 site itself, not only from an
+    // embedder like la.playa. Same sync pattern as the gain sliders:
+    // the picker drives director.setReactivity, and syncReactivitySelect
+    // pulls the picker's value back to the live mode whenever the mode
+    // changes from outside (?reactivity=, postMessage `set`). A custom
+    // mode registered via `set {reactivityDef}` appears as an option
+    // so the picker can show it.
+    const selectReactivityMode = document.getElementById('select-reactivity-mode');
+    function syncReactivitySelect() {
+      if (!selectReactivityMode) return;
+      const cur = director.reactivity;
+      let has = false;
+      for (let i = 0; i < selectReactivityMode.options.length; i++) {
+        if (selectReactivityMode.options[i].value === cur) { has = true; break; }
+      }
+      if (!has) {
+        const opt = document.createElement('option');
+        opt.value = cur;
+        const custom = CUSTOM_REACTIVITY_MODES[cur];
+        opt.textContent = custom ? custom.label : cur;
+        selectReactivityMode.appendChild(opt);
+      }
+      selectReactivityMode.value = cur;
+    }
+    if (selectReactivityMode) {
+      selectReactivityMode.addEventListener('change', (e) => {
+        director.setReactivity(e.target.value);
+        syncReactivitySelect();
+      });
+    }
+
     btnAutoFx.addEventListener('click', () => {
       director.autoFxOnBeat = !director.autoFxOnBeat;
       btnAutoFx.classList.toggle('active', director.autoFxOnBeat);
@@ -4049,6 +4082,10 @@ mosh_smear 0.40
       } else if (opts.autovj !== undefined) {
         playlistVJ.setMode(embedFlagOn(opts.autovj) ? 'generative' : 'loop');
       }
+      // The engine's own picker follows any mode change that arrived
+      // from outside (?reactivity=, postMessage `set`, a new custom
+      // mode) — same rule as the gain sliders above.
+      syncReactivitySelect();
     }
 
     function postVizEvent(event, extra) {
