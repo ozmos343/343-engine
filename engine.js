@@ -3737,28 +3737,42 @@ mosh_smear 0.40
     // mode registered via `set {reactivityDef}` appears as an option
     // so the picker can show it.
     const selectReactivityMode = document.getElementById('select-reactivity-mode');
+    const topSelectReactivity = document.getElementById('top-select-reactivity');
+    const reactivitySelects = [selectReactivityMode, topSelectReactivity].filter(Boolean);
     function syncReactivitySelect() {
-      if (!selectReactivityMode) return;
       const cur = director.reactivity;
-      let has = false;
-      for (let i = 0; i < selectReactivityMode.options.length; i++) {
-        if (selectReactivityMode.options[i].value === cur) { has = true; break; }
+      for (const sel of reactivitySelects) {
+        let has = false;
+        for (let i = 0; i < sel.options.length; i++) {
+          if (sel.options[i].value === cur) { has = true; break; }
+        }
+        if (!has) {
+          const opt = document.createElement('option');
+          opt.value = cur;
+          const custom = CUSTOM_REACTIVITY_MODES[cur];
+          opt.textContent = custom ? custom.label : cur;
+          sel.appendChild(opt);
+        }
+        sel.value = cur;
       }
-      if (!has) {
-        const opt = document.createElement('option');
-        opt.value = cur;
-        const custom = CUSTOM_REACTIVITY_MODES[cur];
-        opt.textContent = custom ? custom.label : cur;
-        selectReactivityMode.appendChild(opt);
-      }
-      selectReactivityMode.value = cur;
     }
-    if (selectReactivityMode) {
-      selectReactivityMode.addEventListener('change', (e) => {
+    for (const sel of reactivitySelects) {
+      sel.addEventListener('change', (e) => {
         director.setReactivity(e.target.value);
+        // persist standalone-only, like the player persists its picker;
+        // in embed mode the embedder owns the mode
+        if (!isEmbed) {
+          try { localStorage.setItem('343:reactivity', director.reactivity); } catch (err) {}
+        }
         syncReactivitySelect();
       });
     }
+    if (!isEmbed) {
+      let storedReactivity = null;
+      try { storedReactivity = localStorage.getItem('343:reactivity'); } catch (err) {}
+      director.setReactivity(urlParams.get('reactivity') || storedReactivity || director.reactivity);
+    }
+    syncReactivitySelect();
 
     btnAutoFx.addEventListener('click', () => {
       director.autoFxOnBeat = !director.autoFxOnBeat;

@@ -84,6 +84,8 @@
         <button id="btn-audio-mic" class="btn btn-sm" title="Toggle Mic Reactive Audio">🎤 Mic</button>
         <input type="range" id="top-param-audio-gain" min="0.05" max="2.5" step="0.05" value="0.6" class="top-mini-slider" style="width:48px;height:12px;margin:0 2px 0 4px;vertical-align:middle;" title="Mic / Audio Sensitivity Gain (0.05x - 2.5x)" />
         <span id="top-audio-gain-val" style="font-family:var(--font-mono);font-size:9px;color:var(--accent-cyan);margin-right:6px;" title="Current Audio Gain">0.6x</span>
+        <label class="top-mouse-lbl" for="top-select-reactivity">reactivity:</label>
+        <select id="top-select-reactivity" class="top-mouse-select" title="audio reactivity mode"><option value="pulse" selected>pulse</option><option value="spectrum">spectrum</option><option value="beat">beat</option><option value="calm">calm</option><option value="off">off</option></select>
         <button id="btn-audio-system" class="btn btn-sm" title="Capture Desktop/System Audio">🔊 System</button>
         <button id="btn-toggle-left" class="btn btn-sm" title="Toggle Left Panel ([)">[ Stems</button>
         <button id="btn-toggle-bottom" class="btn btn-sm" title="Toggle Bottom Panel (\)">\ Filmstrip</button>
