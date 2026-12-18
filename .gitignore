@@ -31,3 +31,4 @@ __pycache__/
 # Archives
 *.zip
 *.tar.gz
+.vercel/
