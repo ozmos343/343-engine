@@ -1,38 +1,38 @@
-# 343·Eternity Engine (343·E²)
+# 343·eternity engine (343·E²)
 
 [![License: WTFPL](https://img.shields.io/badge/License-WTFPL-brightgreen.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-success.svg)]()
 [![WebGL](https://img.shields.io/badge/Render-WebGL%201.0%20%2F%20GLSL-red.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Browser-purple.svg)]()
 
-> The **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops.
+> the **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops. your pictures, fed into a machine that politely refuses to leave them intact.
 
 ![Preview](preview.jpg)
 
 > [!IMPORTANT]
-> ### 🚨 STEP ZERO: FEED THE ENGINE YOUR OWN IMAGES!
-> The engine **requires source images to datamosh**. This repository deliberately ships with zero personal images so your clone is clean, lightweight, and completely yours.
+> ### 🚨 step zero: feed the engine your own images!
+> the engine **requires source images to datamosh**. it cannot mosh a void; we checked, the void just sits there. this repository deliberately ships with zero personal images so your clone is clean, lightweight, and completely yours.
 > 
-> If you start it without images, you'll see the procedural fallback pattern reminding you to feed it!
+> if you start it without images, you'll see the procedural fallback pattern reminding you to feed it — the engine equivalent of a cat sitting by an empty bowl.
 > 
-> **How to load images:**
-> - **In-Browser Drag & Drop:** Just drag 1 to 100+ `.jpg`, `.jpeg`, `.png`, or `.webp` files directly onto the browser window at any time. It loads them into the decks immediately and saves them.
-> - **Folder Drop:** Toss your image collection into the `images/` directory. `server.js` auto-indexes them on the fly.
+> **how to load images:**
+> - **in-browser drag & drop:** just drag 1 to 100+ `.jpg`, `.jpeg`, `.png`, or `.webp` files directly onto the browser window at any time. it loads them into the decks immediately and saves them.
+> - **folder drop:** toss your image collection into the `images/` directory. `server.js` auto-indexes them on the fly.
 > 
-> *The higher the contrast, color variety, and resolution of your source images, the more spectacular the codec tears, pixel-sort waterfalls, and ASCII glyph overlays will look!*
+> *the higher the contrast, color variety, and resolution of your source images, the more spectacular the codec tears, pixel-sort waterfalls, and ASCII glyph overlays will look! garbage in, gorgeous garbage out.*
 
 ---
 
-## Highlights
+## highlights, or: the arsenal
 
-- **Zero Runtime Dependencies:** Pure vanilla ES6+ and WebGL GLSL shaders on the client. Native Node.js HTTP server on the backend. No npm installs or build steps needed.
-- **Real-Time Codec Datamosh:** Dual ping-pong Framebuffer Objects (FBO) simulate I-frame dropouts, motion vector bleed, and persistent frame displacement.
-- **Glitché-Inspired ASCII Typography Atlas:** Dynamic in-memory bitmap glyph atlas with multiple rendering modes:
-  - *Grid vs Freeform Fluid Drift:* Characters break free from strict cell geometry and flow with visual velocity.
-  - *Tone Focus Masking:* Target character generation strictly to shadow contours, specular highlights, or full dynamic range.
-  - *Glitché-inspired Color Palettes:* Native image sampling, obsidian/cyan contours, amber bloom, electric cyan, and retro monochrome.
-  - *Interactive Glyph Shatter:* Moving the mouse or clicking radially fragments ASCII cells off the grid with dynamic zoom.
-- **13 Glitch Effect Suites & Paint Brushes:**
+- **zero runtime dependencies:** pure vanilla ES6+ and WebGL GLSL shaders on the client. native Node.js HTTP server on the backend. no npm installs or build steps needed — the dependency tree is a stump.
+- **real-time codec datamosh:** dual ping-pong Framebuffer Objects (FBO) simulate I-frame dropouts, motion vector bleed, and persistent frame displacement. the frames forget where they live, continuously.
+- **Glitché-inspired ASCII typography atlas:** dynamic in-memory bitmap glyph atlas with multiple rendering modes:
+  - *grid vs freeform fluid drift:* characters break free from strict cell geometry and flow with visual velocity. typography, but it has somewhere to be.
+  - *tone focus masking:* target character generation strictly to shadow contours, specular highlights, or full dynamic range.
+  - *Glitché-inspired color palettes:* native image sampling, obsidian/cyan contours, amber bloom, electric cyan, and retro monochrome.
+  - *interactive glyph shatter:* moving the mouse or clicking radially fragments ASCII cells off the grid with dynamic zoom. poke the letters, they scatter.
+- **13 glitch effect suites & paint brushes:**
   - `RGB Split / Chromatic Aberration`
   - `Scanline Tear & H-SYNC Jitter`
   - `JPEG Macroblock DCT Corruption`
@@ -42,60 +42,60 @@
   - `CRT Barrel Warp, Scanlines & Vignette`
   - `Bitcrush Mosaic Collapse`
   - `Slit-Scan Time-Warp Spiral Ribbon`
-- **Effect-Specific Click Detonations:** Clicking anywhere detonates unique visual shockwaves tailored to the active effect (e.g. black hole swirl for smear, flashbang reveal for X-ray, typography supernova for ASCII).
-- **Interactive Mouse Smear & Symmetry:** Paint real-time datamosh fluid smears directly onto the canvas with customizable radius and strength, plus an optional symmetry mirror (`OFF`, `VERTICAL`, `HORIZONTAL`, `QUAD 4-WAY`).
-- **Live VJ DSL Orchestrator & Recorder:** Code time-stamped visual choreography scenes in a simple declarative script format, or hit `[REC]` to capture live mouse, fader, and effect performance as reusable scripts.
-- **Native Windows Desktop Wallpaper:** Includes a standalone PowerShell + Win32 script (`desktop-wallpaper-injector.ps1`) that pins the engine directly behind desktop icons using the Windows `WorkerW` / `Progman` interface (no third-party paywalled software required).
-- **Linux Wayland Hyprland Layer-Shell:** Run natively as a Wayland background window using `start-hyprland-wallpaper.py` (WebKit2GTK + gtk-layer-shell).
+- **effect-specific click detonations:** clicking anywhere detonates unique visual shockwaves tailored to the active effect (e.g. black hole swirl for smear, flashbang reveal for X-ray, typography supernova for ASCII). every click is a small, curated apocalypse.
+- **interactive mouse smear & symmetry:** paint real-time datamosh fluid smears directly onto the canvas with customizable radius and strength, plus an optional symmetry mirror (`OFF`, `VERTICAL`, `HORIZONTAL`, `QUAD 4-WAY`).
+- **live VJ DSL orchestrator & recorder:** code time-stamped visual choreography scenes in a simple declarative script format, or hit `[REC]` to capture live mouse, fader, and effect performance as reusable scripts. choreograph the chaos, or record yourself improvising it and call that choreography.
+- **native Windows desktop wallpaper:** includes a standalone PowerShell + Win32 script (`desktop-wallpaper-injector.ps1`) that pins the engine directly behind desktop icons using the Windows `WorkerW` / `Progman` interface (no third-party paywalled software required). your icons, floating on a melting ocean.
+- **Linux Wayland Hyprland layer-shell:** run natively as a Wayland background window using `start-hyprland-wallpaper.py` (WebKit2GTK + gtk-layer-shell).
 
 ---
 
-## Quick Start
+## quick start
 
-### 1. Run in Browser (Local Web Studio)
+### 1. run in browser (local web studio)
 
-No package installation required. Requires [Node.js](https://nodejs.org/):
+no package installation required. requires [Node.js](https://nodejs.org/):
 
 ```bash
 # Start local server on port 3000
 node server.js
 ```
 
-Open your browser to:
+open your browser to:
 ```
 http://localhost:3000
 ```
 
-### 2. Run as Native Windows Desktop Wallpaper
+### 2. run as native Windows desktop wallpaper
 
-Double-click or run:
+double-click or run:
 ```cmd
 start-desktop-background.bat
 ```
-This launches a lightweight borderless client and attaches it directly behind your Windows desktop icons.
+this launches a lightweight borderless client and attaches it directly behind your Windows desktop icons.
 
-To stop the background and restore your standard desktop:
+to stop the background and restore your standard desktop (coward's way out, no judgment):
 ```cmd
 stop-desktop-background.bat
 ```
 
-### 3. Run on Linux (Hyprland / Wayland Layer-Shell)
+### 3. run on Linux (Hyprland / Wayland layer-shell)
 
-Ensure GTK 3, WebKit2GTK, and `gtk-layer-shell` are installed, then run:
+ensure GTK 3, WebKit2GTK, and `gtk-layer-shell` are installed, then run:
 ```bash
 python3 start-hyprland-wallpaper.py
 ```
 
-### 4. Remote Public Sharing (No Accounts Needed)
+### 4. remote public sharing (no accounts needed)
 
-To share your studio session with a friend or test on a mobile device over HTTPS:
+to share your studio session with a friend or test on a mobile device over HTTPS:
 ```bash
 bash share-public-url.sh
 ```
 
 ---
 
-## Embed — chrome-less visualizer (la.playa)
+## embed — chrome-less visualizer (la.playa)
 
 `embed.html` is the same engine with no studio chrome: the same DOM ids as
 `index.html` (bootstrap wires them without null checks, so the DOM must
@@ -144,7 +144,7 @@ must be CORS-clean for the analyser to read it — the audio origin must
 send `Access-Control-Allow-Origin` and the `<audio>` element needs
 `crossorigin="anonymous"`.
 
-## Keyboard Controls & Hotkeys
+## keyboard controls & hotkeys
 
 | Key | Action |
 | :--- | :--- |
@@ -161,7 +161,7 @@ send `Access-Control-Allow-Origin` and the `<audio>` element needs
 
 ---
 
-## Project Structure
+## project structure
 
 ```
 infinity-datamosh/
@@ -185,32 +185,31 @@ infinity-datamosh/
 
 ---
 
-## Feeding the Beast: Loading Your Images
+## feeding the beast: loading your images
 
-The true power of this engine comes from your own image library. You can feed it photos, 3D renders, vintage scans, album covers, sketches, or previous glitch-art.
+the true power of this engine comes from your own image library. you can feed it photos, 3D renders, vintage scans, album covers, sketches, or previous glitch-art — it is not picky, it is hungry.
 
-### Method A: Zero-Effort In-Browser Drag & Drop
-1. Open `http://localhost:3000` in your browser.
-2. Select any bunch of `.jpg`, `.jpeg`, `.png`, or `.webp` files on your computer.
-3. Drag and drop them directly onto the canvas window!
-4. They immediately load into the live stem deck and filmstrip, and are saved into `images/`.
+### method A: zero-effort in-browser drag & drop
+1. open `http://localhost:3000` in your browser.
+2. select any bunch of `.jpg`, `.jpeg`, `.png`, or `.webp` files on your computer.
+3. drag and drop them directly onto the canvas window!
+4. they immediately load into the live stem deck and filmstrip, and are saved into `images/`.
 
-### Method B: Directory Drop
-1. Drop any image files into `images/`.
+### method B: directory drop
+1. drop any image files into `images/`.
 2. `server.js` auto-indexes them on startup and on reload.
-3. If running a custom server or offline static viewer, you can also run:
+3. if running a custom server or offline static viewer, you can also run:
    ```bash
    node generate-manifest.js
    ```
 
-### 💡 Pro-Tips for Maximum Visual Carnage
-- **Mix Orientations:** The engine has 3 dedicated multi-track stem decks: Stem 1 (prefers Landscape), Stem 2 (prefers Square), and Stem 3 (prefers Portrait). Feeding it a mix of all three produces the richest composite transitions.
-- **High Contrast & Texture:** High-contrast images, street photography, geometric patterns, and bold typography make the datamosh motion vectors and ASCII tone focus explode with depth.
-- **Any Resolution:** The WebGL pipeline automatically handles scaling and aspect-ratio preservation across your display.
+### 💡 pro-tips for maximum visual carnage
+- **mix orientations:** the engine has 3 dedicated multi-track stem decks: Stem 1 (prefers Landscape), Stem 2 (prefers Square), and Stem 3 (prefers Portrait). feeding it a mix of all three produces the richest composite transitions.
+- **high contrast & texture:** high-contrast images, street photography, geometric patterns, and bold typography make the datamosh motion vectors and ASCII tone focus explode with depth.
+- **any resolution:** the WebGL pipeline automatically handles scaling and aspect-ratio preservation across your display.
 
 ---
 
-## License
+## license
 
-This project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) - see the [LICENSE](LICENSE) file for details.
-
+this project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) - see the [LICENSE](LICENSE) file for details. the license, like the engine, is not here to tell you no.
