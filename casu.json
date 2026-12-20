@@ -1,0 +1,17 @@
+{
+  "embed": {
+    "web": true,
+    "identity": {
+      "title": "343\u00b7eternity engine // 343\u00b7E\u00b2",
+      "description": "Infinity datamosh studio and sequencer \u2014 mix three image stems, paint glitch brushes, and orchestrate it all with a DSL sequencer.",
+      "canonical_url": "https://343.casuconsulto.click/",
+      "image": "https://343.casuconsulto.click/assets/og-image.png",
+      "image_alt": "343\u00b7eternity engine \u2014 infinity datamosh studio & sequencer",
+      "twitter_card": "summary_large_image",
+      "theme_color": "#07080b",
+      "favicon": "/assets/apple-touch-icon.png",
+      "manifest": "/manifest.webmanifest"
+    },
+    "image_asset": "assets/og-image.png"
+  }
+}

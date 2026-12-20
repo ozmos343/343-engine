@@ -1,0 +1,17 @@
+{
+  "name": "343\u00b7eternity engine // 343\u00b7E\u00b2",
+  "short_name": "ozmos-343",
+  "description": "Infinity datamosh studio and sequencer \u2014 mix three image stems, paint glitch brushes, and orchestrate it all with a DSL sequencer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07080b",
+  "theme_color": "#07080b",
+  "icons": [
+    {
+      "src": "/assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
