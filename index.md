@@ -1,5 +1,7 @@
 # infinity-datamosh — index
 
+what it is: Infinity datamosh studio and sequencer — mix three image stems, paint glitch brushes, and orchestrate it all with a DSL sequencer.
+
 Dependency-free WebGL 1.0 / GLSL living wallpaper engine and glitch-art datamosh studio (`343·Eternity Engine`). Active Git repo lives at `C:\projects\infinity-datamosh` (`ozmos343/343-engine`).
 
 ## key files & directories
