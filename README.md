@@ -5,12 +5,14 @@
 [![WebGL](https://img.shields.io/badge/Render-WebGL%201.0%20%2F%20GLSL-red.svg)]()
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Browser-purple.svg)]()
 
-> the **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops. your pictures, fed into a machine that politely refuses to leave them intact.
+the **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops. your pictures, fed into a machine that politely refuses to leave them intact.
+
+live at https://343.casuconsulto.click/ — bring your own images (see step zero below); nothing personal ships in this repo.
 
 ![Preview](preview.jpg)
 
 > [!IMPORTANT]
-> ### 🚨 step zero: feed the engine your own images!
+> ### step zero: feed the engine your own images!
 > the engine **requires source images to datamosh**. it cannot mosh a void; we checked, the void just sits there. this repository deliberately ships with zero personal images so your clone is clean, lightweight, and completely yours.
 > 
 > if you start it without images, you'll see the procedural fallback pattern reminding you to feed it — the engine equivalent of a cat sitting by an empty bowl.
@@ -32,7 +34,7 @@
   - *tone focus masking:* target character generation strictly to shadow contours, specular highlights, or full dynamic range.
   - *Glitché-inspired color palettes:* native image sampling, obsidian/cyan contours, amber bloom, electric cyan, and retro monochrome.
   - *interactive glyph shatter:* moving the mouse or clicking radially fragments ASCII cells off the grid with dynamic zoom. poke the letters, they scatter.
-- **13 glitch effect suites & paint brushes:**
+- **glitch effect suites & paint brushes** (28 effect keys in the embed protocol; headline suites include):
   - `RGB Split / Chromatic Aberration`
   - `Scanline Tear & H-SYNC Jitter`
   - `JPEG Macroblock DCT Corruption`
@@ -88,14 +90,17 @@ python3 start-hyprland-wallpaper.py
 
 ### 4. remote public sharing (no accounts needed)
 
-to share your studio session with a friend or test on a mobile device over HTTPS:
+to share your studio session with a friend or test on a mobile device over HTTPS, start the server on the port the tunnel script expects (3434), then run the script — it opens an SSH tunnel via localhost.run and prints a public URL:
 ```bash
-bash share-public-url.sh
+PORT=3434 node server.js   # in one terminal
+bash share-public-url.sh   # in another
 ```
 
 ---
 
-## embed — chrome-less visualizer (la.playa)
+## embed — chrome-less visualizer
+
+this is the form other sites embed in an iframe as an audio visualizer — notably la.playa, the casuconsulto music player. embedders drive it with the URL parameters and `postMessage` protocol below.
 
 `embed.html` is the same engine with no studio chrome: the same DOM ids as
 `index.html` (bootstrap wires them without null checks, so the DOM must
@@ -116,7 +121,7 @@ URL params (all optional; embed defaults in brackets):
 | `autovj` | `1` / `0` | `1` |
 | `vjmode` | `loop` / `playlist` / `generative` | `generative` (overrides `autovj`) |
 | `scene` | `cyberpunk` / `vhs_ghost` / `glitchstorm` / `canibus_flow` | — |
-| `fx` | comma list of the 10 fx, or `all` | `all` |
+| `fx` | comma list of effect keys (e.g. `ascii,chroma`), or `all` | `all` |
 | `gain` (`sensitivity` is an alias) | `0.05`–`2.5` | `0.6` |
 | `mosh` | `0`–`1` | `0.2` |
 | `mouse` | `off` / `smear` / `xray` / `ripple` / `brush-*` | `off` |
@@ -164,10 +169,10 @@ send `Access-Control-Allow-Origin` and the `<audio>` element needs
 ## project structure
 
 ```
-infinity-datamosh/
+343-engine/
 ├── images/                         # Drop your images here (.jpg, .png, .webp) - auto-indexed!
 ├── index.html                      # Studio HUD, deck controls, and canvas layout
-├── embed.html                      # Chrome-less embed twin (la.playa visualizer, same DOM ids)
+├── embed.html                      # Chrome-less embed twin (audio visualizer, same DOM ids)
 ├── assets/                         # og-image.png (1200x630) + apple-touch-icon.png (180x180)
 ├── engine.js                       # WebGL 1.0 engine, GLSL shaders, audio & VJ sequencer
 ├── style.css                       # Retro cyberpunk studio styling & responsive panels
@@ -203,12 +208,16 @@ the true power of this engine comes from your own image library. you can feed it
    node generate-manifest.js
    ```
 
-### 💡 pro-tips for maximum visual carnage
+### pro-tips for maximum visual carnage
 - **mix orientations:** the engine has 3 dedicated multi-track stem decks: Stem 1 (prefers Landscape), Stem 2 (prefers Square), and Stem 3 (prefers Portrait). feeding it a mix of all three produces the richest composite transitions.
 - **high contrast & texture:** high-contrast images, street photography, geometric patterns, and bold typography make the datamosh motion vectors and ASCII tone focus explode with depth.
 - **any resolution:** the WebGL pipeline automatically handles scaling and aspect-ratio preservation across your display.
 
 ---
+
+## tests
+
+`tests/site-smoke.test.mjs` is a smoke test for the site shell (run with `node --test tests/site-smoke.test.mjs`).
 
 ## license
 
