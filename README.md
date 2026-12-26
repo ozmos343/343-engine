@@ -7,12 +7,12 @@
 
 the **343·Eternity Engine** (or **343·E²** for short) is a pure, dependency-free interactive WebGL living wallpaper engine, glitch-art synthesizer, and algorithmic VJ studio for datamoshing your own image archives into generative feedback loops. your pictures, fed into a machine that politely refuses to leave them intact.
 
-live at https://343.casuconsulto.click/ — bring your own images (see step zero below); nothing personal ships in this repo.
+live at https://343.casuconsulto.click/ — bring your own images (see below); nothing personal ships in this repo.
 
 ![Preview](preview.jpg)
 
 > [!IMPORTANT]
-> ### step zero: feed the engine your own images!
+> ### first: feed the engine your own images
 > the engine **requires source images to datamosh**. it cannot mosh a void; we checked, the void just sits there. this repository deliberately ships with zero personal images so your clone is clean, lightweight, and completely yours.
 > 
 > if you start it without images, you'll see the procedural fallback pattern reminding you to feed it — the engine equivalent of a cat sitting by an empty bowl.
@@ -23,9 +23,19 @@ live at https://343.casuconsulto.click/ — bring your own images (see step zero
 > 
 > *the higher the contrast, color variety, and resolution of your source images, the more spectacular the codec tears, pixel-sort waterfalls, and ASCII glyph overlays will look! garbage in, gorgeous garbage out.*
 
+the engine has 3 multi-track stem decks — stem 1 prefers
+landscape, stem 2 square, stem 3 portrait — so a mix of orientations
+produces the richest composite transitions. high-contrast images,
+street photography, geometric patterns, and bold typography make the
+datamosh motion vectors and ascii tone focus explode with depth; any
+resolution works, the WebGL pipeline handles scaling and aspect
+ratio. for a custom server or offline static viewer,
+`node generate-manifest.js` rebuilds the image catalog by hand.
+
+
 ---
 
-## highlights, or: the arsenal
+## highlights
 
 - **zero runtime dependencies:** pure vanilla ES6+ and WebGL GLSL shaders on the client. native Node.js HTTP server on the backend. no npm installs or build steps needed — the dependency tree is a stump.
 - **real-time codec datamosh:** dual ping-pong Framebuffer Objects (FBO) simulate I-frame dropouts, motion vector bleed, and persistent frame displacement. the frames forget where they live, continuously.
@@ -59,7 +69,7 @@ live at https://343.casuconsulto.click/ — bring your own images (see step zero
 no package installation required. requires [Node.js](https://nodejs.org/):
 
 ```bash
-# Start local server on port 3000
+# start local server on port 3000
 node server.js
 ```
 
@@ -105,7 +115,7 @@ this is the form other sites embed in an iframe as an audio visualizer — notab
 `embed.html` is the same engine with no studio chrome: the same DOM ids as
 `index.html` (bootstrap wires them without null checks, so the DOM must
 stay in sync), CSS hiding `#studio-shell` + `#btn-hud-toggle`, mouse off
-and auto-VJ on by default. It takes its audio from the embedding page
+and auto-VJ on by default. it takes its audio from the embedding page
 over `postMessage` — it never opens the mic itself.
 
 ```
@@ -113,7 +123,7 @@ https://343.casuconsulto.click/embed/
 https://343.casuconsulto.click/embed/?autovj=0&fx=ascii,chroma&gain=1.2
 ```
 
-URL params (all optional; embed defaults in brackets):
+url params (all optional; embed defaults in brackets):
 
 | param | values | default |
 | :--- | :--- | :--- |
@@ -139,30 +149,30 @@ postMessage (embedder → iframe, `{type:'343-viz', ...}`; origins
 | `{cmd:'burst'}` | fire a mosh burst |
 | `{cmd:'pause'}` / `{cmd:'resume'}` | suspend / resume the render loop |
 
-The iframe posts back `{type:'343-viz', event:'ready', fx:[...], scenes:[...]}`
+the iframe posts back `{type:'343-viz', event:'ready', fx:[...], scenes:[...]}`
 on boot and `{event:'error', message}` if boot fails.
 
-The embedder owns the `AudioContext`: `createMediaElementSource(audioEl)`
+the embedder owns the `AudioContext`: `createMediaElementSource(audioEl)`
 → analyser (`fftSize` 256, smoothing `0.82`) → destination, then a
-`requestAnimationFrame` loop posts `getByteFrequencyData` bins. The audio
+`requestAnimationFrame` loop posts `getByteFrequencyData` bins. the audio
 must be CORS-clean for the analyser to read it — the audio origin must
 send `Access-Control-Allow-Origin` and the `<audio>` element needs
 `crossorigin="anonymous"`.
 
 ## keyboard controls & hotkeys
 
-| Key | Action |
+| key | action |
 | :--- | :--- |
-| `[ H ]` | **Toggle Wallpaper Mode** (Hides/shows all UI chrome) |
-| `Double Click` | **Toggle HUD Controls** anywhere on the canvas |
-| `[ V ]` | **Auto-VJ Mode** (Algorithmic auto-pilot scene rotation) |
-| `[ O ]` | **Toggle Orchestrator** (DSL script editor & timeline) |
-| `[ Space ]` / `[ P ]` | **Play / Pause** current orchestrator DSL script |
-| `[ F ]` | **Fullscreen Canvas** |
-| `[ [ ]` | **Toggle Left Panel** (Multi-Track Stem Deck) |
-| `[ ] ]` | **Toggle Right Panel** (Glitch FX & Mouse Inspector) |
-| `[ \ ]` | **Toggle Bottom Panel** (Filmstrip Library Browser) |
-| `[ 1 ] - [ 0 ]` | **Trigger Glitch FX 1 through 10** |
+| `[ H ]` | **toggle wallpaper mode** (hides/shows all ui chrome) |
+| `double click` | **toggle HUD controls** anywhere on the canvas |
+| `[ V ]` | **auto-VJ mode** (algorithmic auto-pilot scene rotation) |
+| `[ O ]` | **toggle orchestrator** (dsl script editor & timeline) |
+| `[ Space ]` / `[ P ]` | **play / pause** current orchestrator dsl script |
+| `[ F ]` | **fullscreen canvas** |
+| `[ [ ]` | **toggle left panel** (multi-track stem deck) |
+| `[ ] ]` | **toggle right panel** (glitch fx & mouse inspector) |
+| `[ \ ]` | **toggle bottom panel** (filmstrip library browser) |
+| `[ 1 ] - [ 0 ]` | **trigger glitch fx 1 through 10** |
 
 ---
 
@@ -170,48 +180,23 @@ send `Access-Control-Allow-Origin` and the `<audio>` element needs
 
 ```
 343-engine/
-├── images/                         # Drop your images here (.jpg, .png, .webp) - auto-indexed!
-├── index.html                      # Studio HUD, deck controls, and canvas layout
-├── embed.html                      # Chrome-less embed twin (audio visualizer, same DOM ids)
+├── images/                         # drop your images here (.jpg, .png, .webp) — auto-indexed
+├── index.html                      # studio HUD, deck controls, and canvas layout
+├── embed.html                      # chrome-less embed twin (audio visualizer, same DOM ids)
 ├── assets/                         # og-image.png (1200x630) + apple-touch-icon.png (180x180)
 ├── engine.js                       # WebGL 1.0 engine, GLSL shaders, audio & VJ sequencer
-├── style.css                       # Retro cyberpunk studio styling & responsive panels
-├── server.js                       # Zero-dependency Node.js server with auto-indexer & upload API
-├── manifest.json                   # Auto-generated image catalog (auto-created on boot)
-├── generate-manifest.js            # Standalone CLI image indexer
+├── style.css                       # studio styling & responsive panels
+├── server.js                       # zero-dependency Node.js server with auto-indexer & upload api
+├── manifest.json                   # auto-generated image catalog (created on boot, not in git)
+├── generate-manifest.js            # standalone cli image indexer
 ├── desktop-wallpaper-injector.ps1  # Win32 WorkerW desktop icon injector
-├── start-desktop-background.bat    # Windows background launcher
-├── stop-desktop-background.bat     # Windows background cleanup
-├── start-hyprland-wallpaper.py     # Linux Wayland layer-shell runner
-├── share-public-url.sh             # Instant SSH public HTTPS tunnel
-├── preview.jpg                     # High-res preview capture
+├── start-desktop-background.bat    # windows background launcher
+├── stop-desktop-background.bat     # windows background cleanup
+├── start-hyprland-wallpaper.py     # linux Wayland layer-shell runner
+├── share-public-url.sh             # instant ssh public https tunnel
+├── preview.jpg                     # preview capture
 └── thumbnail.jpg                   # Thumbnail art
 ```
-
----
-
-## feeding the beast: loading your images
-
-the true power of this engine comes from your own image library. you can feed it photos, 3D renders, vintage scans, album covers, sketches, or previous glitch-art — it is not picky, it is hungry.
-
-### method A: zero-effort in-browser drag & drop
-1. open `http://localhost:3000` in your browser.
-2. select any bunch of `.jpg`, `.jpeg`, `.png`, or `.webp` files on your computer.
-3. drag and drop them directly onto the canvas window!
-4. they immediately load into the live stem deck and filmstrip, and are saved into `images/`.
-
-### method B: directory drop
-1. drop any image files into `images/`.
-2. `server.js` auto-indexes them on startup and on reload.
-3. if running a custom server or offline static viewer, you can also run:
-   ```bash
-   node generate-manifest.js
-   ```
-
-### pro-tips for maximum visual carnage
-- **mix orientations:** the engine has 3 dedicated multi-track stem decks: Stem 1 (prefers Landscape), Stem 2 (prefers Square), and Stem 3 (prefers Portrait). feeding it a mix of all three produces the richest composite transitions.
-- **high contrast & texture:** high-contrast images, street photography, geometric patterns, and bold typography make the datamosh motion vectors and ASCII tone focus explode with depth.
-- **any resolution:** the WebGL pipeline automatically handles scaling and aspect-ratio preservation across your display.
 
 ---
 
@@ -221,4 +206,4 @@ the true power of this engine comes from your own image library. you can feed it
 
 ## license
 
-this project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) - see the [LICENSE](LICENSE) file for details. the license, like the engine, is not here to tell you no.
+this project is licensed under the **WTFPL** (Do What The Fuck You Want To Public License) — see the [LICENSE](LICENSE) file.
